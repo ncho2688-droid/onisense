@@ -2589,6 +2589,15 @@ local espCfg = {
     BodyGlowNeon = false,
 }
 
+local HAS_DRAWING = false
+pcall(function()
+    if Drawing and Drawing.new then
+        local t = Drawing.new("Line")
+        t:Remove()
+        HAS_DRAWING = true
+    end
+end)
+
 local function getESPParent()
     if gethui then local ok,h = pcall(gethui); if ok and h then return h end end
     local ok,cg = pcall(function() return game:GetService("CoreGui") end)
@@ -2596,7 +2605,6 @@ local function getESPParent()
     return LocalPlayer:WaitForChild("PlayerGui")
 end
 
--- cleanup old
 pcall(function()
     local old = getESPParent():FindFirstChild("OnisenseESP")
     if old then old:Destroy() end
@@ -2610,16 +2618,83 @@ espSG.DisplayOrder = 999
 espSG.Parent = getESPParent()
 table.insert(_G.OnisenseConn, {Disconnect = function() pcall(function() espSG:Destroy() end) end})
 
-local function newLabel(color, size, bold)
+-- Drawing or Frame line wrapper
+local function makeLine(color)
+    if HAS_DRAWING then
+        local l = Drawing.new("Line")
+        l.Visible = false
+        l.Thickness = 1
+        l.Color = color or Color3.new(1,1,1)
+        l.Transparency = 1
+        return { kind = "draw", obj = l }
+    else
+        local frm = Instance.new("Frame")
+        frm.BackgroundColor3 = color or Color3.new(1,1,1)
+        frm.BorderSizePixel = 0
+        frm.AnchorPoint = Vector2.new(0, 0.5)
+        frm.Visible = false
+        frm.ZIndex = 9
+        frm.Parent = espSG
+        return { kind = "gui", obj = frm }
+    end
+end
+
+local function setLine(line, x1, y1, x2, y2, color, thick)
+    if not line then return end
+    if not (x1 and y1 and x2 and y2) then
+        if line.kind == "draw" then line.obj.Visible = false
+        else line.obj.Visible = false end
+        return
+    end
+    local dx, dy = x2 - x1, y2 - y1
+    local len = math.sqrt(dx*dx + dy*dy)
+    if len < 1 then
+        if line.kind == "draw" then line.obj.Visible = false
+        else line.obj.Visible = false end
+        return
+    end
+    if line.kind == "draw" then
+        local o = line.obj
+        o.From = Vector2.new(x1, y1)
+        o.To = Vector2.new(x2, y2)
+        o.Color = color
+        o.Thickness = thick or 1
+        o.Transparency = 1
+        o.Visible = true
+    else
+        local o = line.obj
+        o.BackgroundColor3 = color
+        o.Size = UDim2.new(0, len, 0, thick or 1)
+        o.Position = UDim2.new(0, x1, 0, y1)
+        o.Rotation = math.deg(math.atan2(dy, dx))
+        o.Visible = true
+    end
+end
+
+local function hideLine(line)
+    if not line then return end
+    if line.kind == "draw" then line.obj.Visible = false
+    else line.obj.Visible = false end
+end
+
+local function destroyLine(line)
+    if not line then return end
+    pcall(function()
+        if line.kind == "draw" then line.obj:Remove()
+        else line.obj:Destroy() end
+    end)
+end
+
+local function makeLabel(color, size, bold)
     local lbl = Instance.new("TextLabel")
     lbl.BackgroundTransparency = 1
     lbl.Text = ""
     lbl.TextColor3 = color or Color3.new(1,1,1)
     lbl.TextSize = size or 13
     lbl.Font = bold and Enum.Font.GothamBold or Enum.Font.Gotham
-    lbl.TextStrokeTransparency = 0.4
+    lbl.TextStrokeTransparency = 0.35
     lbl.TextStrokeColor3 = Color3.new(0,0,0)
-    lbl.Size = UDim2.new(0, 160, 0, 16)
+    lbl.Size = UDim2.new(0, 180, 0, 16)
     lbl.AnchorPoint = Vector2.new(0.5, 0.5)
     lbl.Visible = false
     lbl.ZIndex = 10
@@ -2627,81 +2702,44 @@ local function newLabel(color, size, bold)
     return lbl
 end
 
-local function newLine(color)
-    local frm = Instance.new("Frame")
-    frm.BackgroundColor3 = color or Color3.new(1,1,1)
-    frm.BorderSizePixel = 0
-    frm.AnchorPoint = Vector2.new(0, 0.5) -- critical for rotation
-    frm.Visible = false
-    frm.ZIndex = 9
-    frm.Parent = espSG
-    return frm
-end
-
 local function w2s(pos)
     local cam = workspace.CurrentCamera
     if not cam then return nil end
     local v, onScreen = cam:WorldToViewportPoint(pos)
-    if not onScreen or v.Z < 0 then return nil end
-    return Vector2.new(v.X, v.Y)
+    if (not onScreen) or v.Z <= 0 then return nil end
+    return v.X, v.Y, v.Z
 end
 
-local function drawLine(frm, s1, s2, color, thick)
-    if not (frm and s1 and s2) then
-        if frm then frm.Visible = false end
-        return
-    end
-    local dx, dy = s2.X - s1.X, s2.Y - s1.Y
-    local len = math.sqrt(dx*dx + dy*dy)
-    if len < 1.5 then frm.Visible = false return end
-    frm.BackgroundColor3 = color
-    frm.Size = UDim2.new(0, len, 0, thick or 1)
-    frm.Position = UDim2.new(0, s1.X, 0, s1.Y)
-    frm.Rotation = math.deg(math.atan2(dy, dx))
-    frm.Visible = true
-end
-
-local function getCharScreenBox(char)
-    local parts = {}
-    for _, d in ipairs(char:GetChildren()) do
-        if d:IsA("BasePart") and d.Name ~= "HumanoidRootPart" then
-            parts[#parts+1] = d
-        end
-    end
-    if #parts == 0 then return nil end
-
+local function getBox(char)
+    local cam = workspace.CurrentCamera
+    if not cam then return nil end
     local minX, minY = math.huge, math.huge
     local maxX, maxY = -math.huge, -math.huge
     local any = false
-    for _, p in ipairs(parts) do
-        local cf, size = p.CFrame, p.Size
-        for _, ox in ipairs({-0.5, 0.5}) do
-            for _, oy in ipairs({-0.5, 0.5}) do
-                for _, oz in ipairs({-0.5, 0.5}) do
-                    local wp = (cf * CFrame.new(size.X*ox, size.Y*oy, size.Z*oz)).Position
-                    local s = w2s(wp)
-                    if s then
-                        any = true
-                        if s.X < minX then minX = s.X end
-                        if s.Y < minY then minY = s.Y end
-                        if s.X > maxX then maxX = s.X end
-                        if s.Y > maxY then maxY = s.Y end
+    for _, p in ipairs(char:GetChildren()) do
+        if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" then
+            local cf, sz = p.CFrame, p.Size
+            for _, x in ipairs({-1,1}) do
+                for _, y in ipairs({-1,1}) do
+                    for _, z in ipairs({-1,1}) do
+                        local wp = (cf * CFrame.new(sz.X*0.5*x, sz.Y*0.5*y, sz.Z*0.5*z)).Position
+                        local sx, sy = w2s(wp)
+                        if sx then
+                            any = true
+                            if sx < minX then minX = sx end
+                            if sy < minY then minY = sy end
+                            if sx > maxX then maxX = sx end
+                            if sy > maxY then maxY = sy end
+                        end
                     end
                 end
             end
         end
     end
     if not any then return nil end
-    -- pad a bit
-    minX, minY = minX - 2, minY - 2
-    maxX, maxY = maxX + 2, maxY + 2
-    return {
-        minX=minX, minY=minY, maxX=maxX, maxY=maxY,
-        midX=(minX+maxX)*0.5, topY=minY, botY=maxY,
-    }
+    return minX-1, minY-1, maxX+1, maxY+1
 end
 
--- R15 / R6 bone chains (only valid pairs used at runtime)
 local BONES_R15 = {
     {"Head","UpperTorso"},
     {"UpperTorso","LowerTorso"},
@@ -2719,24 +2757,20 @@ local BONES_R6 = {
 }
 
 local function createESPObj(player)
-    local obj = { player = player, boneLines = {}, boxLines = {} }
-    for i = 1, 4 do
-        obj.boxLines[i] = newLine(espCfg.BoxColor)
-    end
-    obj.nameLabel = newLabel(espCfg.NameColor, 13, true)
-    obj.distLabel = newLabel(espCfg.DistColor, 11, false)
-    for i = 1, 14 do
-        obj.boneLines[i] = newLine(espCfg.BonesColor)
-    end
+    local obj = { player = player, box = {}, bones = {} }
+    for i = 1, 4 do obj.box[i] = makeLine(espCfg.BoxColor) end
+    for i = 1, 14 do obj.bones[i] = makeLine(espCfg.BonesColor) end
+    obj.name = makeLabel(espCfg.NameColor, 13, true)
+    obj.dist = makeLabel(espCfg.DistColor, 11, false)
     return obj
 end
 
 local function destroyESPObj(obj)
     if not obj then return end
-    for _, ln in ipairs(obj.boxLines or {}) do pcall(function() ln:Destroy() end) end
-    for _, ln in ipairs(obj.boneLines or {}) do pcall(function() ln:Destroy() end) end
-    if obj.nameLabel then pcall(function() obj.nameLabel:Destroy() end) end
-    if obj.distLabel then pcall(function() obj.distLabel:Destroy() end) end
+    for _, l in ipairs(obj.box or {}) do destroyLine(l) end
+    for _, l in ipairs(obj.bones or {}) do destroyLine(l) end
+    if obj.name then pcall(function() obj.name:Destroy() end) end
+    if obj.dist then pcall(function() obj.dist:Destroy() end) end
     if obj.bodyGlowTrail then pcall(function() obj.bodyGlowTrail:Destroy() end) end
     if obj.bodyGlowA0 then pcall(function() obj.bodyGlowA0:Destroy() end) end
     if obj.bodyGlowA1 then pcall(function() obj.bodyGlowA1:Destroy() end) end
@@ -2756,16 +2790,22 @@ local function applyBodyGlow(obj, char)
     trail.Attachment0, trail.Attachment1 = a0, a1
     trail.Color = ColorSequence.new(espCfg.BodyGlowColor)
     trail.Transparency = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 0.15),
-        NumberSequenceKeypoint.new(1, 1),
+        NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(1, 1)
     })
-    trail.Lifetime = 1.0
+    trail.Lifetime = 1
     trail.MinLength = 0.05
     trail.WidthScale = NumberSequence.new(1, 0)
     trail.LightEmission = espCfg.BodyGlowNeon and 1 or 0.25
     trail.FaceCamera = true
     trail.Parent = root
     obj.bodyGlowTrail, obj.bodyGlowA0, obj.bodyGlowA1 = trail, a0, a1
+end
+
+local function hideObj(obj)
+    for _, l in ipairs(obj.box) do hideLine(l) end
+    for _, l in ipairs(obj.bones) do hideLine(l) end
+    if obj.name then obj.name.Visible = false end
+    if obj.dist then obj.dist.Visible = false end
 end
 
 function ESP.Enable()
@@ -2791,103 +2831,108 @@ function ESP.Enable()
     end)
 
     ESP.conn = RunService.RenderStepped:Connect(function()
-        ESP.camera = workspace.CurrentCamera
-        local localRoot = LocalPlayer.Character and (
-            LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-            or LocalPlayer.Character:FindFirstChild("UpperTorso")
-            or LocalPlayer.Character:FindFirstChild("Torso")
+        local localChar = LocalPlayer.Character
+        local localRoot = localChar and (
+            localChar:FindFirstChild("HumanoidRootPart")
+            or localChar:FindFirstChild("UpperTorso")
+            or localChar:FindFirstChild("Torso")
         )
         local localPos = localRoot and localRoot.Position or Vector3.zero
 
         for pl, obj in pairs(ESP.objects) do
             local char = pl.Character
-            local hideAll = true
-            if char and char.Parent then
+            if not (char and char.Parent) then
+                hideObj(obj)
+            else
                 local root = char:FindFirstChild("HumanoidRootPart")
                     or char:FindFirstChild("UpperTorso")
                     or char:FindFirstChild("Torso")
-                if root then
-                    local sRoot = w2s(root.Position)
-                    if sRoot then
-                        hideAll = false
+                if not root then
+                    hideObj(obj)
+                else
+                    local rx, ry = w2s(root.Position)
+                    if not rx then
+                        hideObj(obj)
+                    else
                         local dist = (localPos - root.Position).Magnitude
-                        local box = getCharScreenBox(char)
+                        local thickBox = espCfg.BoxNeon and 2 or 1
+                        local thickBone = espCfg.BonesNeon and 2 or 1
 
-                        -- Box
-                        if espCfg.Box and box then
-                            local c, t = espCfg.BoxColor, espCfg.BoxNeon and 2 or 1
-                            drawLine(obj.boxLines[1], Vector2.new(box.minX, box.minY), Vector2.new(box.maxX, box.minY), c, t)
-                            drawLine(obj.boxLines[2], Vector2.new(box.minX, box.maxY), Vector2.new(box.maxX, box.maxY), c, t)
-                            drawLine(obj.boxLines[3], Vector2.new(box.minX, box.minY), Vector2.new(box.minX, box.maxY), c, t)
-                            drawLine(obj.boxLines[4], Vector2.new(box.maxX, box.minY), Vector2.new(box.maxX, box.maxY), c, t)
+                        if espCfg.Box then
+                            local x1,y1,x2,y2 = getBox(char)
+                            if x1 then
+                                setLine(obj.box[1], x1,y1, x2,y1, espCfg.BoxColor, thickBox)
+                                setLine(obj.box[2], x1,y2, x2,y2, espCfg.BoxColor, thickBox)
+                                setLine(obj.box[3], x1,y1, x1,y2, espCfg.BoxColor, thickBox)
+                                setLine(obj.box[4], x2,y1, x2,y2, espCfg.BoxColor, thickBox)
+                            else
+                                for _, l in ipairs(obj.box) do hideLine(l) end
+                            end
                         else
-                            for _, ln in ipairs(obj.boxLines) do ln.Visible = false end
+                            for _, l in ipairs(obj.box) do hideLine(l) end
                         end
 
-                        -- Bones
                         if espCfg.Bones then
-                            local pairs = char:FindFirstChild("UpperTorso") and BONES_R15 or BONES_R6
-                            local c, t = espCfg.BonesColor, espCfg.BonesNeon and 2 or 1
+                            local pairsList = char:FindFirstChild("UpperTorso") and BONES_R15 or BONES_R6
                             local used = 0
-                            for _, pair in ipairs(pairs) do
-                                local p0 = char:FindFirstChild(pair[1])
-                                local p1 = char:FindFirstChild(pair[2])
-                                if p0 and p1 and p0:IsA("BasePart") and p1:IsA("BasePart") then
-                                    used += 1
-                                    local ln = obj.boneLines[used]
-                                    if ln then
-                                        drawLine(ln, w2s(p0.Position), w2s(p1.Position), c, t)
+                            for _, pair in ipairs(pairsList) do
+                                local a = char:FindFirstChild(pair[1])
+                                local b = char:FindFirstChild(pair[2])
+                                if a and b and a:IsA("BasePart") and b:IsA("BasePart") then
+                                    local ax, ay = w2s(a.Position)
+                                    local bx, by = w2s(b.Position)
+                                    if ax and bx then
+                                        used = used + 1
+                                        setLine(obj.bones[used], ax, ay, bx, by, espCfg.BonesColor, thickBone)
                                     end
                                 end
                             end
-                            for i = used + 1, #obj.boneLines do
-                                obj.boneLines[i].Visible = false
+                            for i = used + 1, #obj.bones do hideLine(obj.bones[i]) end
+                        else
+                            for _, l in ipairs(obj.bones) do hideLine(l) end
+                        end
+
+                        if espCfg.Name then
+                            local x1,y1,x2,y2 = getBox(char)
+                            if x1 then
+                                obj.name.Text = (pl.DisplayName and pl.DisplayName ~= "" and pl.DisplayName) or pl.Name
+                                obj.name.TextColor3 = espCfg.NameColor
+                                obj.name.Position = UDim2.new(0, (x1+x2)*0.5, 0, y1 - 12)
+                                obj.name.Visible = true
+                            else
+                                obj.name.Visible = false
                             end
                         else
-                            for _, ln in ipairs(obj.boneLines) do ln.Visible = false end
+                            obj.name.Visible = false
                         end
 
-                        -- Name
-                        if espCfg.Name and box then
-                            obj.nameLabel.Text = pl.DisplayName ~= "" and pl.DisplayName or pl.Name
-                            obj.nameLabel.TextColor3 = espCfg.NameColor
-                            obj.nameLabel.Position = UDim2.new(0, box.midX, 0, box.topY - 12)
-                            obj.nameLabel.Visible = true
+                        if espCfg.Distance then
+                            local x1,y1,x2,y2 = getBox(char)
+                            if x1 then
+                                obj.dist.Text = string.format("[%d]", math.floor(dist + 0.5))
+                                obj.dist.TextColor3 = espCfg.DistColor
+                                obj.dist.Position = UDim2.new(0, (x1+x2)*0.5, 0, y2 + 12)
+                                obj.dist.Visible = true
+                            else
+                                obj.dist.Visible = false
+                            end
                         else
-                            obj.nameLabel.Visible = false
-                        end
-
-                        -- Distance
-                        if espCfg.Distance and box then
-                            obj.distLabel.Text = string.format("[%d]", math.floor(dist))
-                            obj.distLabel.TextColor3 = espCfg.DistColor
-                            obj.distLabel.Position = UDim2.new(0, box.midX, 0, box.botY + 12)
-                            obj.distLabel.Visible = true
-                        else
-                            obj.distLabel.Visible = false
+                            obj.dist.Visible = false
                         end
                     end
                 end
             end
-            if hideAll then
-                for _, ln in ipairs(obj.boxLines) do ln.Visible = false end
-                for _, ln in ipairs(obj.boneLines) do ln.Visible = false end
-                obj.nameLabel.Visible = false
-                obj.distLabel.Visible = false
-            end
         end
     end)
     table.insert(_G.OnisenseConn, ESP.conn)
-    print("[Onisense] ESP ON")
+    print("[Onisense] ESP ON", HAS_DRAWING and "(Drawing)" or "(GUI)")
 end
 
 function ESP.Disable()
     if ESP.conn then pcall(function() ESP.conn:Disconnect() end) ESP.conn = nil end
     if ESP.addConn then pcall(function() ESP.addConn:Disconnect() end) ESP.addConn = nil end
     if ESP.remConn then pcall(function() ESP.remConn:Disconnect() end) ESP.remConn = nil end
-    for pl, obj in pairs(ESP.objects) do
-        destroyESPObj(obj)
-    end
+    for pl, obj in pairs(ESP.objects) do destroyESPObj(obj) end
     ESP.objects = {}
 end
 
