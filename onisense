@@ -721,12 +721,12 @@ links = {
 --  Theme
 -- ============================================================
 local Theme = {
-    Accent = WHITE,
-    BG = Color3.fromRGB(10, 10, 10),
-    PANEL = Color3.fromRGB(14, 14, 14),
-    SIDE = Color3.fromRGB(12, 12, 12),
-    BORDER = Color3.fromRGB(28, 28, 28),
-    TEXT = Color3.fromRGB(200, 200, 200),
+    Accent = Color3.fromRGB(170, 170, 170),
+    BG = Color3.fromRGB(18, 18, 18),
+    PANEL = Color3.fromRGB(22, 22, 22),
+    SIDE = Color3.fromRGB(15, 15, 15),
+    BORDER = Color3.fromRGB(34, 34, 34),
+    TEXT = Color3.fromRGB(175, 175, 175),
     TEXTSUB = Color3.fromRGB(100, 100, 100),
     UIRainbow = false,
     AuraRainbow = false,
@@ -771,19 +771,35 @@ _G.OnisenseGui = ScreenGui
 
 local Main = new("Frame", {
     Name = "Main",
-    Size = UDim2.new(0, 720, 0, 560),
-    Position = UDim2.new(0.5, -360, 0.5, -280),
+    Size = UDim2.new(0, 640, 0, 560),
+    Position = UDim2.new(0.5, -320, 0.5, -280),
     BackgroundColor3 = Theme.BG,
     BorderSizePixel = 0, Active = true, Draggable = true,
 }, ScreenGui)
-corner(2, Main)
+corner(0, Main)
 stroke(1, Theme.BORDER, Main)
 
 local TopBar = new("Frame", {
-    Size = UDim2.new(1,0,0,28), BackgroundColor3 = Color3.fromRGB(10,10,10), BorderSizePixel = 0,
+    Size = UDim2.new(1,0,0,24), BackgroundColor3 = Color3.fromRGB(14,14,14), BorderSizePixel = 0,
 }, Main)
-corner(2, TopBar)
-new("Frame", {Size=UDim2.new(1,0,0,8), Position=UDim2.new(0,0,1,-8), BackgroundColor3=Color3.fromRGB(10,10,10), BorderSizePixel=0}, TopBar)
+corner(0, TopBar)
+new("Frame", {Size=UDim2.new(1,0,0,6), Position=UDim2.new(0,0,1,-6), BackgroundColor3=Color3.fromRGB(14,14,14), BorderSizePixel=0}, TopBar)
+do
+    local strip = new("Frame", {
+        Size=UDim2.new(1,0,0,2), Position=UDim2.new(0,0,0,0),
+        BackgroundColor3=Color3.fromRGB(30,30,30), BorderSizePixel=0,
+    }, Main)
+    local cols = {
+        Color3.fromRGB(190,70,70), Color3.fromRGB(190,150,50), Color3.fromRGB(70,170,90),
+        Color3.fromRGB(60,150,190), Color3.fromRGB(130,90,190), Color3.fromRGB(190,70,150),
+    }
+    for i,c in ipairs(cols) do
+        new("Frame", {
+            Size=UDim2.new(1/#cols,0,1,0), Position=UDim2.new((i-1)/#cols,0,0,0),
+            BackgroundColor3=c, BorderSizePixel=0, BackgroundTransparency=0.4,
+        }, strip)
+    end
+end
 
 local AccentLine = new("Frame", {
     Size = UDim2.new(1,0,0,1), Position = UDim2.new(0,0,1,-1),
@@ -791,15 +807,15 @@ local AccentLine = new("Frame", {
 }, TopBar)
 
 new("TextLabel", {
-    Text = "Onisense", Font = Enum.Font.Gotham, TextSize = 13,
-    TextColor3 = Color3.fromRGB(180,180,180), BackgroundTransparency = 1,
+    Text = "Onisense", Font = Enum.Font.Gotham, TextSize = 12,
+    TextColor3 = Color3.fromRGB(155,155,155), BackgroundTransparency = 1,
     Size = UDim2.new(1,0,1,0), TextXAlignment = Enum.TextXAlignment.Center,
 }, TopBar)
 
 local CloseBtn = new("TextButton", {
-    Text = "X", Font = Enum.Font.Gotham, TextSize = 12,
-    TextColor3 = Color3.fromRGB(140,140,140), BackgroundTransparency = 1,
-    Size = UDim2.new(0,28,1,0), Position = UDim2.new(1,-30,0,0),
+    Text = "x", Font = Enum.Font.Gotham, TextSize = 12,
+    TextColor3 = Color3.fromRGB(110,110,110), BackgroundTransparency = 1,
+    Size = UDim2.new(0,26,1,0), Position = UDim2.new(1,-28,0,0),
 }, TopBar)
 CloseBtn.MouseButton1Click:Connect(function() Main.Visible = not Main.Visible end)
 
@@ -903,12 +919,16 @@ end))
 
 -- Sidebar
 local Sidebar = new("Frame", {
-    Size = UDim2.new(0, 90, 1, -28), Position = UDim2.new(0,0,0,28),
+    Size = UDim2.new(0, 78, 1, -24), Position = UDim2.new(0,0,0,24),
     BackgroundColor3 = Theme.SIDE, BorderSizePixel = 0,
 }, Main)
+new("Frame", {
+    Size = UDim2.new(0,1,1,0), Position = UDim2.new(1,-1,0,0),
+    BackgroundColor3 = Theme.BORDER, BorderSizePixel = 0,
+}, Sidebar)
 
 local Content = new("Frame", {
-    Size = UDim2.new(1, -90, 1, -28), Position = UDim2.new(0,90,0,28),
+    Size = UDim2.new(1, -78, 1, -24), Position = UDim2.new(0,78,0,24),
     BackgroundColor3 = Theme.PANEL, BorderSizePixel = 0, ClipsDescendants = true,
 }, Main)
 
@@ -919,20 +939,20 @@ new("UIPadding", {PaddingTop=UDim.new(0,10), PaddingLeft=UDim.new(0,6), PaddingR
 
 local function createTab(iconText, label)
     local btn = new("TextButton", {
-        Size = UDim2.new(1,0,0,42), BackgroundColor3 = Color3.fromRGB(18,18,18),
+        Size = UDim2.new(1,0,0,36), BackgroundColor3 = Color3.fromRGB(24,24,24),
         BackgroundTransparency = 1, Text = "", AutoButtonColor = false, BorderSizePixel = 0,
     }, TabList)
-    corner(4, btn)
+    corner(0, btn)
 
     -- left accent bar (visible when active)
     local bar = new("Frame", {
-        Size = UDim2.new(0, 2, 0.6, 0), Position = UDim2.new(0, 0, 0.2, 0),
+        Size = UDim2.new(0, 2, 1, 0), Position = UDim2.new(0, 0, 0, 0),
         BackgroundColor3 = Theme.Accent, BackgroundTransparency = 1, BorderSizePixel = 0,
     }, btn)
 
     local ico = new("TextLabel", {
-        Size=UDim2.new(1,-8,1,0), Position=UDim2.new(0,6,0,0), BackgroundTransparency=1,
-        Text=label, Font=Enum.Font.GothamMedium, TextSize=13, TextColor3=Theme.TEXTSUB,
+        Size=UDim2.new(1,-10,1,0), Position=UDim2.new(0,10,0,0), BackgroundTransparency=1,
+        Text=label, Font=Enum.Font.Gotham, TextSize=12, TextColor3=Theme.TEXTSUB,
         TextXAlignment = Enum.TextXAlignment.Left,
     }, btn)
 
@@ -955,8 +975,8 @@ local function createTab(iconText, label)
         end
         page.Visible = true
         btn.BackgroundTransparency = 0
-        btn.BackgroundColor3 = Color3.fromRGB(20,20,20)
-        ico.TextColor3 = Color3.fromRGB(230,230,230)
+        btn.BackgroundColor3 = Color3.fromRGB(28,28,28)
+        ico.TextColor3 = Color3.fromRGB(220,220,220)
         bar.BackgroundTransparency = 0
         bar.BackgroundColor3 = Theme.Accent
     end)
@@ -971,8 +991,8 @@ local tabLua     = createTab("LUA", "Lua")
 
 tabVisuals.page.Visible = true
 tabVisuals.btn.BackgroundTransparency = 0
-tabVisuals.btn.BackgroundColor3 = Color3.fromRGB(20,20,20)
-tabVisuals.ico.TextColor3 = Color3.fromRGB(230,230,230)
+tabVisuals.btn.BackgroundColor3 = Color3.fromRGB(28,28,28)
+tabVisuals.ico.TextColor3 = Color3.fromRGB(220,220,220)
 tabVisuals.bar.BackgroundTransparency = 0
 tabVisuals.bar.BackgroundColor3 = Theme.Accent
 
@@ -981,40 +1001,40 @@ tabVisuals.bar.BackgroundColor3 = Theme.Accent
 -- ============================================================
 local function createSection(parent, title, widthScale)
     local sect = new("Frame", {
-        Size = UDim2.new(widthScale or 0.48, -8, 0, 0),
+        Size = UDim2.new(widthScale or 0.48, -6, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
-        BackgroundColor3 = Color3.fromRGB(12,12,12), BorderSizePixel = 0,
+        BackgroundColor3 = Color3.fromRGB(20,20,20), BorderSizePixel = 0,
     }, parent)
-    corner(3, sect)
-    stroke(1, Color3.fromRGB(24,24,24), sect)
+    corner(0, sect)
+    stroke(1, Color3.fromRGB(30,30,30), sect)
 
     new("TextLabel", {
-        Size=UDim2.new(1,-14,0,24), Position=UDim2.new(0,8,0,4), BackgroundTransparency=1,
-        Text=title, Font=Enum.Font.Gotham, TextSize=12, TextColor3=Color3.fromRGB(160,160,160),
+        Size=UDim2.new(1,-16,0,22), Position=UDim2.new(0,10,0,4), BackgroundTransparency=1,
+        Text=title, Font=Enum.Font.Gotham, TextSize=11, TextColor3=Color3.fromRGB(140,140,140),
         TextXAlignment=Enum.TextXAlignment.Left,
     }, sect)
 
     local body = new("Frame", {
-        Size=UDim2.new(1,-14,0,0), Position=UDim2.new(0,8,0,28),
+        Size=UDim2.new(1,-16,0,0), Position=UDim2.new(0,10,0,26),
         AutomaticSize=Enum.AutomaticSize.Y, BackgroundTransparency=1,
     }, sect)
-    new("UIListLayout", {SortOrder=Enum.SortOrder.LayoutOrder, Padding=UDim.new(0,4)}, body)
+    new("UIListLayout", {SortOrder=Enum.SortOrder.LayoutOrder, Padding=UDim.new(0,3)}, body)
     new("UIPadding", {PaddingBottom=UDim.new(0,10)}, body)
 
     local api = {sect=sect, body=body}
 
     function api:Toggle(opts)
-        local frame = new("Frame", {Size=UDim2.new(1,0,0,22), BackgroundTransparency=1}, body)
-        -- small checkbox on left
+        local frame = new("Frame", {Size=UDim2.new(1,0,0,20), BackgroundTransparency=1}, body)
+        -- classic small checkbox
         local box = new("TextButton", {
-            Size=UDim2.new(0,14,0,14), Position=UDim2.new(0,0,0.5,-7),
-            BackgroundColor3 = opts.Default and Theme.Accent or Color3.fromRGB(28,28,28),
+            Size=UDim2.new(0,12,0,12), Position=UDim2.new(0,0,0.5,-6),
+            BackgroundColor3 = opts.Default and Theme.Accent or Color3.fromRGB(24,24,24),
             Text = "", AutoButtonColor=false, BorderSizePixel=0,
         }, frame)
-        corner(2, box)
-        stroke(1, Color3.fromRGB(45,45,45), box)
+        corner(0, box)
+        stroke(1, Color3.fromRGB(50,50,50), box)
         new("TextLabel", {
-            Size=UDim2.new(1,-20,1,0), Position=UDim2.new(0,20,0,0), BackgroundTransparency=1,
+            Size=UDim2.new(1,-20,1,0), Position=UDim2.new(0,18,0,0), BackgroundTransparency=1,
             Text=opts.Name or "Toggle", Font=Enum.Font.Gotham, TextSize=12,
             TextColor3=Theme.TEXT, TextXAlignment=Enum.TextXAlignment.Left,
         }, frame)
@@ -1022,7 +1042,7 @@ local function createSection(parent, title, widthScale)
         if opts.Flag then _G["ONI_"..opts.Flag] = st end
         box.MouseButton1Click:Connect(function()
             st = not st
-            box.BackgroundColor3 = st and Theme.Accent or Color3.fromRGB(28,28,28)
+            box.BackgroundColor3 = st and Theme.Accent or Color3.fromRGB(24,24,24)
             if opts.Flag then _G["ONI_"..opts.Flag] = st end
             if opts.Callback then pcall(opts.Callback, st) end
         end)
@@ -1030,19 +1050,19 @@ local function createSection(parent, title, widthScale)
     end
 
     function api:ColorPicker(opts)
-        local frame = new("Frame", {Size=UDim2.new(1,0,0,20), BackgroundTransparency=1}, body)
+        local frame = new("Frame", {Size=UDim2.new(1,0,0,18), BackgroundTransparency=1}, body)
         new("TextLabel", {
-            Size=UDim2.new(1,-22,1,0), BackgroundTransparency=1,
+            Size=UDim2.new(1,-20,1,0), BackgroundTransparency=1,
             Text=opts.Name or "Color", Font=Enum.Font.Gotham, TextSize=12,
             TextColor3=Theme.TEXT, TextXAlignment=Enum.TextXAlignment.Left,
         }, frame)
         local defaultCol = opts.Default or WHITE
         local colBtn = new("TextButton", {
-            Size=UDim2.new(0,14,0,14), Position=UDim2.new(1,-14,0.5,-7),
+            Size=UDim2.new(0,12,0,12), Position=UDim2.new(1,-12,0.5,-6),
             BackgroundColor3 = defaultCol, Text="", AutoButtonColor=false, BorderSizePixel=0,
         }, frame)
-        corner(2, colBtn)
-        stroke(1, Color3.fromRGB(45,45,45), colBtn)
+        corner(0, colBtn)
+        stroke(1, Color3.fromRGB(50,50,50), colBtn)
         if opts.Flag then _G["ONI_"..opts.Flag] = defaultCol end
 
         local pickerOpen = false
@@ -1514,96 +1534,78 @@ function VFX.StartButterflies()
     local folder = ensureFolder()
     local col = _G.ONI_ButterflyColor or Color3.new(1,1,1)
 
-    local COUNT = 3   -- 3마리 고퀄
-    local data  = {}
+    local COUNT = 5
+    local data = {}
+
+    local function makePart(name, size, trans)
+        local p = Instance.new("Part")
+        p.Name = name
+        p.Size = size
+        p.Anchored = true
+        p.CanCollide = false
+        p.CanQuery = false
+        p.CanTouch = false
+        p.Material = Enum.Material.Neon
+        p.Color = col
+        p.Transparency = trans or 0
+        p.CastShadow = false
+        p.Parent = folder
+        return p
+    end
 
     local function makeBF(idx)
-        -- 몸통 (가늘고 긴 형태)
-        local body = Instance.new("Part")
-        body.Name       = "OniBF_body"..idx
-        body.Size       = Vector3.new(0.08, 0.5, 0.11)
-        body.Anchored   = true; body.CanCollide=false; body.CanQuery=false; body.CanTouch=false
-        body.Material   = Enum.Material.Neon
-        body.Color      = col
-        body.Transparency = 0.0
-        body.CastShadow = false
-        body.Parent     = folder
+        -- body laid flat (long axis = flight direction Z)
+        local body = makePart("OniBF_body"..idx, Vector3.new(0.09, 0.09, 0.42), 0.02)
+        -- head / abdomen tips slightly thicker look via tiny balls
+        local head = makePart("OniBF_head"..idx, Vector3.new(0.12, 0.12, 0.12), 0.02)
+        head.Shape = Enum.PartType.Ball
+        local tail = makePart("OniBF_tail"..idx, Vector3.new(0.07, 0.07, 0.07), 0.07)
+        tail.Shape = Enum.PartType.Ball
 
-        -- 왼쪽 앞날개 (크고 위로 솟음)
-        local lwF = Instance.new("Part")
-        lwF.Name       = "LWingF"..idx
-        lwF.Size       = Vector3.new(0.04, 0.55, 0.85)
-        lwF.Anchored   = true; lwF.CanCollide=false; lwF.CanQuery=false; lwF.CanTouch=false
-        lwF.Material   = Enum.Material.Neon
-        lwF.Color      = col
-        lwF.Transparency = 0.08
-        lwF.CastShadow = false
-        lwF.Parent     = folder
+        -- flat wings (thin Y, wide X span, medium Z)
+        -- front wings larger
+        local lwF = makePart("LWingF"..idx, Vector3.new(0.95, 0.03, 0.7), 0.06)
+        local rwF = makePart("RWingF"..idx, Vector3.new(0.95, 0.03, 0.7), 0.06)
+        -- back wings smaller
+        local lwB = makePart("LWingB"..idx, Vector3.new(0.65, 0.03, 0.5), 0.11)
+        local rwB = makePart("RWingB"..idx, Vector3.new(0.65, 0.03, 0.5), 0.11)
 
-        -- 오른쪽 앞날개
-        local rwF = Instance.new("Part")
-        rwF.Name       = "RWingF"..idx
-        rwF.Size       = Vector3.new(0.04, 0.55, 0.85)
-        rwF.Anchored   = true; rwF.CanCollide=false; rwF.CanQuery=false; rwF.CanTouch=false
-        rwF.Material   = Enum.Material.Neon
-        rwF.Color      = col
-        rwF.Transparency = 0.08
-        rwF.CastShadow = false
-        rwF.Parent     = folder
-
-        -- 왼쪽 뒷날개 (약간 작음)
-        local lwB = Instance.new("Part")
-        lwB.Name       = "LWingB"..idx
-        lwB.Size       = Vector3.new(0.04, 0.38, 0.6)
-        lwB.Anchored   = true; lwB.CanCollide=false; lwB.CanQuery=false; lwB.CanTouch=false
-        lwB.Material   = Enum.Material.Neon
-        lwB.Color      = col
-        lwB.Transparency = 0.18
-        lwB.CastShadow = false
-        lwB.Parent     = folder
-
-        -- 오른쪽 뒷날개
-        local rwB = Instance.new("Part")
-        rwB.Name       = "RWingB"..idx
-        rwB.Size       = Vector3.new(0.04, 0.38, 0.6)
-        rwB.Anchored   = true; rwB.CanCollide=false; rwB.CanQuery=false; rwB.CanTouch=false
-        rwB.Material   = Enum.Material.Neon
-        rwB.Color      = col
-        rwB.Transparency = 0.18
-        rwB.CastShadow = false
-        rwB.Parent     = folder
-
-        -- 날갯짓 파티클 (반짝이는 가루)
+        -- soft trail sparkles
         local att = Instance.new("Attachment")
         att.Parent = body
         local pe = Instance.new("ParticleEmitter")
-        pe.Parent          = att
-        pe.Color           = ColorSequence.new(col)
-        pe.LightEmission   = 1
-        pe.LightInfluence  = 0
-        pe.Size            = NumberSequence.new({NumberSequenceKeypoint.new(0,0.1),NumberSequenceKeypoint.new(1,0)})
-        pe.Transparency    = NumberSequence.new({NumberSequenceKeypoint.new(0,0.3),NumberSequenceKeypoint.new(1,1)})
-        pe.Lifetime        = NumberRange.new(0.3, 0.6)
-        pe.Rate            = 10
-        pe.Speed           = NumberRange.new(0.5, 1.5)
-        pe.SpreadAngle     = Vector2.new(60, 60)
-        pe.RotSpeed        = NumberRange.new(-180, 180)
-        pe.Rotation        = NumberRange.new(0, 360)
+        pe.Parent = att
+        pe.Color = ColorSequence.new(col)
+        pe.LightEmission = 0.9
+        pe.LightInfluence = 0
+        pe.Size = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.12),
+            NumberSequenceKeypoint.new(1, 0),
+        })
+        pe.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.4),
+            NumberSequenceKeypoint.new(1, 1),
+        })
+        pe.Lifetime = NumberRange.new(0.25, 0.5)
+        pe.Rate = 6
+        pe.Speed = NumberRange.new(0.2, 0.8)
+        pe.SpreadAngle = Vector2.new(40, 40)
+        pe.RotSpeed = NumberRange.new(-90, 90)
 
-        table.insert(VFX.bfParts, body)
-        table.insert(VFX.bfParts, lwF)
-        table.insert(VFX.bfParts, rwF)
-        table.insert(VFX.bfParts, lwB)
-        table.insert(VFX.bfParts, rwB)
+        for _, p in ipairs({body, head, tail, lwF, rwF, lwB, rwB}) do
+            table.insert(VFX.bfParts, p)
+        end
+        table.insert(VFX.bfParts, pe)
 
         return {
-            body=body, lwF=lwF, rwF=rwF, lwB=lwB, rwB=rwB,
-            orbitAngle  = (idx-1) / COUNT * math.pi * 2,
-            orbitRadius = 2.8 + idx * 0.4,
-            orbitHeight = 1.2 + idx * 0.35,
-            orbitSpeed  = 0.55 + idx * 0.08,
-            flapT       = idx * 1.3,
-            bobT        = idx * 0.9,
+            body = body, head = head, tail = tail,
+            lwF = lwF, rwF = rwF, lwB = lwB, rwB = rwB,
+            orbitAngle = (idx - 1) / COUNT * math.pi * 2,
+            orbitRadius = 5.2 + (idx % 3) * 0.9,
+            orbitHeight = 1.8 + (idx % 4) * 0.45,
+            orbitSpeed = 0.65 + (idx % 3) * 0.12,
+            flapT = idx * 1.1,
+            bobT = idx * 0.8,
         }
     end
 
@@ -1619,53 +1621,53 @@ function VFX.StartButterflies()
 
         for _, d in ipairs(data) do
             d.orbitAngle = d.orbitAngle + dt * d.orbitSpeed
-            d.flapT      = d.flapT + dt * 11  -- 날갯짓 속도
+            d.flapT = d.flapT + dt * 9
 
-            -- 타원 궤도 (z축 약간 납작)
             local ox = math.cos(d.orbitAngle) * d.orbitRadius
-            local oz = math.sin(d.orbitAngle) * d.orbitRadius * 0.7
-            local oy = d.orbitHeight + math.sin(t * 2.2 + d.bobT) * 0.4
+            local oz = math.sin(d.orbitAngle) * d.orbitRadius * 0.75
+            local oy = d.orbitHeight + math.sin(t * 2.0 + d.bobT) * 0.4
+            local pos = base + Vector3.new(ox, oy, oz)
 
-            local pos  = base + Vector3.new(ox, oy, oz)
-            -- 진행 방향으로 몸통 회전
-            local nextA = d.orbitAngle + 0.15
-            local lookPos = base + Vector3.new(
+            local nextA = d.orbitAngle + 0.18
+            local look = base + Vector3.new(
                 math.cos(nextA) * d.orbitRadius,
                 oy,
-                math.sin(nextA) * d.orbitRadius * 0.7
+                math.sin(nextA) * d.orbitRadius * 0.75
             )
-            local bodyCF = CFrame.new(pos, lookPos)
+            -- body looks forward in flight direction (horizontal)
+            local bodyCF = CFrame.new(pos, look)
             d.body.CFrame = bodyCF
+            d.head.CFrame = bodyCF * CFrame.new(0, 0, -0.28)
+            d.tail.CFrame = bodyCF * CFrame.new(0, 0, 0.26)
 
-            -- 날갯짓 (최대 ±75도)
-            local flapAng = math.sin(d.flapT) * math.rad(75)
+            -- flap: wings fold up/down around body long axis (roll)
+            local flap = math.sin(d.flapT) * math.rad(55)
+            local flapB = math.sin(d.flapT - 0.35) * math.rad(40)
 
-            -- 앞날개: 몸통 옆에서 위로 펄럭
+            -- left front: hinge on left side, extend outward on -X
             d.lwF.CFrame = bodyCF
-                * CFrame.new(-0.28, 0.0, -0.1)
-                * CFrame.Angles(0, 0,  flapAng)
-                * CFrame.new(-d.lwF.Size.Z*0.5, 0, 0)
+                * CFrame.new(-0.06, 0.02, -0.05)
+                * CFrame.Angles(0, 0, flap)
+                * CFrame.new(-d.lwF.Size.X * 0.5, 0, 0)
 
             d.rwF.CFrame = bodyCF
-                * CFrame.new( 0.28, 0.0, -0.1)
-                * CFrame.Angles(0, 0, -flapAng)
-                * CFrame.new( d.rwF.Size.Z*0.5, 0, 0)
+                * CFrame.new(0.06, 0.02, -0.05)
+                * CFrame.Angles(0, 0, -flap)
+                * CFrame.new(d.rwF.Size.X * 0.5, 0, 0)
 
-            -- 뒷날개: 앞날개보다 약간 늦게
-            local flapB = math.sin(d.flapT - 0.4) * math.rad(50)
             d.lwB.CFrame = bodyCF
-                * CFrame.new(-0.22, -0.08, 0.15)
-                * CFrame.Angles(0, 0,  flapB)
-                * CFrame.new(-d.lwB.Size.Z*0.5, 0, 0)
+                * CFrame.new(-0.05, 0.0, 0.12)
+                * CFrame.Angles(0, math.rad(8), flapB)
+                * CFrame.new(-d.lwB.Size.X * 0.5, 0, 0)
 
             d.rwB.CFrame = bodyCF
-                * CFrame.new( 0.22, -0.08, 0.15)
-                * CFrame.Angles(0, 0, -flapB)
-                * CFrame.new( d.rwB.Size.Z*0.5, 0, 0)
+                * CFrame.new(0.05, 0.0, 0.12)
+                * CFrame.Angles(0, math.rad(-8), -flapB)
+                * CFrame.new(d.rwB.Size.X * 0.5, 0, 0)
         end
     end)
     table.insert(_G.OnisenseConn, VFX.bfConn)
-    print("[Onisense] Butterflies ON (3 HQ)")
+    print("[Onisense] Butterflies ON")
 end
 
 function VFX.SetButterflyColor(c)
@@ -1836,24 +1838,59 @@ end
 
 function VFX.StopGlow()
     if VFX.glow then pcall(function() VFX.glow:Destroy() end) VFX.glow = nil end
+    if VFX.glowAtt0 then pcall(function() VFX.glowAtt0:Destroy() end) VFX.glowAtt0 = nil end
+    if VFX.glowAtt1 then pcall(function() VFX.glowAtt1:Destroy() end) VFX.glowAtt1 = nil end
 end
 
 function VFX.StartGlow()
     VFX.StopGlow()
     local root = hrp()
-    if not root then warn("[Onisense] Glow: no HRP") return end
-    local l = Instance.new("PointLight")
-    l.Name = "OniGlow"
-    l.Color = _G.ONI_BodyGlowColor or Color3.new(1,1,1)
-    l.Brightness = 2
-    l.Range = 14
-    l.Parent = root
-    VFX.glow = l
-    print("[Onisense] Body Glow ON")
+    if not root then warn("[Onisense] Body Trail: no HRP") return end
+    local col = _G.ONI_BodyGlowColor or Color3.new(1,1,1)
+
+    local a0 = Instance.new("Attachment")
+    a0.Name = "OniBodyTrail0"
+    a0.Position = Vector3.new(0, 1.1, 0)
+    a0.Parent = root
+    local a1 = Instance.new("Attachment")
+    a1.Name = "OniBodyTrail1"
+    a1.Position = Vector3.new(0, -1.1, 0)
+    a1.Parent = root
+
+    local trail = Instance.new("Trail")
+    trail.Name = "OniBodyTrail"
+    trail.Attachment0 = a0
+    trail.Attachment1 = a1
+    trail.Color = ColorSequence.new(col)
+    trail.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.1),
+        NumberSequenceKeypoint.new(0.4, 0.35),
+        NumberSequenceKeypoint.new(1, 1),
+    })
+    trail.Lifetime = 1.4
+    trail.MinLength = 0.05
+    trail.MaxLength = 30
+    trail.WidthScale = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 1.4),
+        NumberSequenceKeypoint.new(0.5, 0.8),
+        NumberSequenceKeypoint.new(1, 0),
+    })
+    trail.LightEmission = 0.85
+    trail.LightInfluence = 0
+    trail.FaceCamera = true
+    trail.Enabled = true
+    trail.Parent = root
+
+    VFX.glow = trail
+    VFX.glowAtt0 = a0
+    VFX.glowAtt1 = a1
+    print("[Onisense] Body Trail ON")
 end
 
 function VFX.SetGlowColor(c)
-    if VFX.glow then VFX.glow.Color = c end
+    if VFX.glow and VFX.glow:IsA("Trail") then
+        pcall(function() VFX.glow.Color = ColorSequence.new(c) end)
+    end
 end
 
 LocalPlayer.CharacterAdded:Connect(function()
@@ -1894,10 +1931,10 @@ do
         _G.ONI_LightningColor = c
     end})
 
-    s:Toggle({Name="Body Glow", Flag="BodyGlow", Default=false, Callback=function(v)
+    s:Toggle({Name="Body Trail", Flag="BodyGlow", Default=false, Callback=function(v)
         if v then VFX.StartGlow() else VFX.StopGlow() end
     end})
-    s:ColorPicker({Name="  Glow Color", Flag="BodyGlowColor", Default=WHITE, Callback=function(c)
+    s:ColorPicker({Name="  Trail Color", Flag="BodyGlowColor", Default=WHITE, Callback=function(c)
         _G.ONI_BodyGlowColor = c
         VFX.SetGlowColor(c)
     end})
