@@ -774,15 +774,42 @@ local Main = new("Frame", {
     Size = UDim2.new(0, 640, 0, 560),
     Position = UDim2.new(0.5, -320, 0.5, -280),
     BackgroundColor3 = Theme.BG,
-    BorderSizePixel = 0, Active = true, Draggable = true,
+    BorderSizePixel = 0, Active = true, Draggable = false,
 }, ScreenGui)
 corner(0, Main)
 stroke(1, Theme.BORDER, Main)
 
 local TopBar = new("Frame", {
     Size = UDim2.new(1,0,0,24), BackgroundColor3 = Color3.fromRGB(14,14,14), BorderSizePixel = 0,
+    Active = true,
 }, Main)
 corner(0, TopBar)
+
+-- drag only from top bar
+local _dragLock = false
+do
+    local dragging, dragStart, startPos
+    TopBar.InputBegan:Connect(function(inp)
+        if _dragLock then return end
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = inp.Position
+            startPos = Main.Position
+        end
+    end)
+    TopBar.InputEnded:Connect(function(inp)
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(inp)
+        if not dragging or _dragLock then return end
+        if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
+            local d = inp.Position - dragStart
+            Main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+        end
+    end)
+end
 new("Frame", {Size=UDim2.new(1,0,0,6), Position=UDim2.new(0,0,1,-6), BackgroundColor3=Color3.fromRGB(14,14,14), BorderSizePixel=0}, TopBar)
 do
     local strip = new("Frame", {
@@ -920,11 +947,17 @@ table.insert(_G.OnisenseConn, RunService.Heartbeat:Connect(function()
     _lastTick = now
 end))
 -- update only FPS/time labels (fixed size) - no layout shift
-table.insert(_G.OnisenseConn, RunService.Heartbeat:Connect(function()
-    WmName.TextColor3 = Theme.Accent
-    WmFps.Text = string.format("%3d fps", math.clamp(_fps, 0, 999))
-    WmTime.Text = os.date("%X")
-end))
+do
+    local acc = 0
+    table.insert(_G.OnisenseConn, RunService.Heartbeat:Connect(function(dt)
+        acc = acc + dt
+        if acc < 0.2 then return end
+        acc = 0
+        WmName.TextColor3 = Theme.Accent
+        WmFps.Text = string.format("%3d fps", math.clamp(_fps, 0, 999))
+        WmTime.Text = os.date("%X")
+    end))
+end
 
 -- Rainbow (UI + Aura separate)
 table.insert(_G.OnisenseConn, RunService.Heartbeat:Connect(function(dt)
@@ -1017,6 +1050,7 @@ end
 local tabVisuals = createTab("VIS", "Visual")
 local tabESP     = createTab("ESP", "ESP")
 local tabAura    = createTab("AUR", "Aura")
+local tabAvatar  = createTab("AVT", "Avatar")
 local tabSettings= createTab("SET", "Settings")
 local tabPlayers = createTab("PLY", "Players")
 local tabLua     = createTab("LUA", "Lua")
@@ -1108,7 +1142,7 @@ local function createSection(parent, title, widthScale)
                 pickerOpen = false
             end
             -- re-enable window drag
-            pcall(function() Main.Draggable = true end)
+            _dragLock = false
         end
 
         local function setColor(c, close)
@@ -1132,7 +1166,7 @@ local function createSection(parent, title, widthScale)
             if pickerOpen then closePicker() return end
             pickerOpen = true
             -- lock main window so it doesn't move while picking
-            pcall(function() Main.Draggable = false end)
+            _dragLock = true
             h, s, v = Color3.toHSV(colBtn.BackgroundColor3)
 
             -- place picker on ScreenGui so it doesn't drag the window
@@ -1957,17 +1991,18 @@ end
 
 function VFX.StartGlow()
     VFX.StopGlow()
+    local char = LocalPlayer.Character
     local root = hrp()
     if not root then warn("[Onisense] Body Trail: no HRP") return end
     local col = _G.ONI_BodyGlowColor or Color3.new(1,1,1)
 
     local a0 = Instance.new("Attachment")
     a0.Name = "OniBodyTrail0"
-    a0.Position = Vector3.new(0, 1.1, 0)
+    a0.Position = Vector3.new(0, 0.9, 0)
     a0.Parent = root
     local a1 = Instance.new("Attachment")
     a1.Name = "OniBodyTrail1"
-    a1.Position = Vector3.new(0, -1.1, 0)
+    a1.Position = Vector3.new(0, -0.9, 0)
     a1.Parent = root
 
     local trail = Instance.new("Trail")
@@ -1976,16 +2011,19 @@ function VFX.StartGlow()
     trail.Attachment1 = a1
     trail.Color = ColorSequence.new(col)
     trail.Transparency = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 0.1),
-        NumberSequenceKeypoint.new(0.4, 0.35),
+        NumberSequenceKeypoint.new(0, 0.05),
+        NumberSequenceKeypoint.new(0.35, 0.3),
         NumberSequenceKeypoint.new(1, 1),
     })
-    trail.Lifetime = 1.4
-    trail.MinLength = 0.05
-    trail.MaxLength = 30
-    trail.Width0 = 2.4
-    trail.Width1 = 0.0
-    trail.LightEmission = 0.85
+    trail.Lifetime = 1.6
+    trail.MinLength = 0.02
+    pcall(function() trail.MaxLength = 40 end)
+    trail.WidthScale = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 1.6),
+        NumberSequenceKeypoint.new(0.5, 0.9),
+        NumberSequenceKeypoint.new(1, 0),
+    })
+    trail.LightEmission = 0.9
     trail.LightInfluence = 0
     trail.FaceCamera = true
     trail.Enabled = true
@@ -2560,11 +2598,130 @@ LocalPlayer.CharacterAdded:Connect(function()
     if _G.ONI_Butterfly  then VFX.StartButterflies() end
     if _G.ONI_BodyGlow   then VFX.StartGlow()        end
     if _G.ONI_Lightning  then VFX.StartLightning()   end
+    if _G.ONI_Petals     then VFX.StartPetals()      end
+    if _G.ONI_Stardust   then VFX.StartStardust()    end
     if _G.ONI_Snow       then VFX.StartSnow()        end
     if _G.ONI_Firefly    then VFX.StartFireflies()   end
 end)
 
 -- ============================================================
+
+-- ── 꽃잎 / 별가루 (몸에서만) ──────────────────────────────────
+function VFX.StopPetals()
+    if VFX.petalConn then pcall(function() VFX.petalConn:Disconnect() end) VFX.petalConn = nil end
+    if VFX.petalPart then pcall(function() VFX.petalPart:Destroy() end) VFX.petalPart = nil end
+    if VFX.petalAtt then pcall(function() VFX.petalAtt:Destroy() end) VFX.petalAtt = nil end
+    VFX.petalEmitter = nil
+end
+
+function VFX.StartPetals()
+    VFX.StopPetals()
+    local root = hrp()
+    if not root then return end
+    local col = _G.ONI_PetalColor or Color3.fromRGB(255, 180, 200)
+
+    local att = Instance.new("Attachment")
+    att.Name = "OniPetalAtt"
+    att.Position = Vector3.new(0, 0.5, 0)
+    att.Parent = root
+    VFX.petalAtt = att
+
+    local pe = Instance.new("ParticleEmitter")
+    pe.Name = "Petals"
+    pe.Parent = att
+    pe.Enabled = true
+    pe.Color = ColorSequence.new(col)
+    pe.LightEmission = 0.3
+    pe.LightInfluence = 0.15
+    pe.Texture = "rbxassetid://241594419"
+    pe.Size = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.28),
+        NumberSequenceKeypoint.new(0.5, 0.38),
+        NumberSequenceKeypoint.new(1, 0.18),
+    })
+    pe.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.15),
+        NumberSequenceKeypoint.new(0.75, 0.35),
+        NumberSequenceKeypoint.new(1, 1),
+    })
+    pe.Lifetime = NumberRange.new(2, 3.5)
+    pe.Rate = 14
+    pe.Speed = NumberRange.new(1, 2.5)
+    pe.SpreadAngle = Vector2.new(40, 40)
+    pe.Rotation = NumberRange.new(0, 360)
+    pe.RotSpeed = NumberRange.new(-80, 80)
+    pe.Acceleration = Vector3.new(0, -3, 0)
+    pe.Drag = 1
+    pe.EmissionDirection = Enum.NormalId.Top
+    pe.LockedToPart = false
+    VFX.petalEmitter = pe
+    print("[Onisense] Petals ON (body)")
+end
+
+function VFX.SetPetalColor(c)
+    _G.ONI_PetalColor = c
+    if VFX.petalEmitter then
+        pcall(function() VFX.petalEmitter.Color = ColorSequence.new(c) end)
+    end
+end
+
+function VFX.StopStardust()
+    if VFX.starConn then pcall(function() VFX.starConn:Disconnect() end) VFX.starConn = nil end
+    if VFX.starPart then pcall(function() VFX.starPart:Destroy() end) VFX.starPart = nil end
+    if VFX.starAtt then pcall(function() VFX.starAtt:Destroy() end) VFX.starAtt = nil end
+    VFX.starEmitter = nil
+end
+
+function VFX.StartStardust()
+    VFX.StopStardust()
+    local root = hrp()
+    if not root then return end
+    local col = _G.ONI_StardustColor or Color3.fromRGB(255, 240, 180)
+
+    local att = Instance.new("Attachment")
+    att.Name = "OniStarAtt"
+    att.Position = Vector3.new(0, 0.2, 0)
+    att.Parent = root
+    VFX.starAtt = att
+
+    local pe = Instance.new("ParticleEmitter")
+    pe.Name = "Stardust"
+    pe.Parent = att
+    pe.Enabled = true
+    pe.Color = ColorSequence.new(col)
+    pe.LightEmission = 0.9
+    pe.LightInfluence = 0
+    pe.Texture = "rbxassetid://241594419"
+    pe.Size = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.06),
+        NumberSequenceKeypoint.new(0.4, 0.14),
+        NumberSequenceKeypoint.new(1, 0),
+    })
+    pe.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.2),
+        NumberSequenceKeypoint.new(0.5, 0.15),
+        NumberSequenceKeypoint.new(1, 1),
+    })
+    pe.Lifetime = NumberRange.new(1, 2)
+    pe.Rate = 18
+    pe.Speed = NumberRange.new(0.4, 1.2)
+    pe.SpreadAngle = Vector2.new(50, 50)
+    pe.Rotation = NumberRange.new(0, 360)
+    pe.Acceleration = Vector3.new(0, 0.6, 0)
+    pe.Drag = 1.2
+    pe.EmissionDirection = Enum.NormalId.Top
+    pe.LockedToPart = false
+    VFX.starEmitter = pe
+    print("[Onisense] Stardust ON (body)")
+end
+
+function VFX.SetStardustColor(c)
+    _G.ONI_StardustColor = c
+    if VFX.starEmitter then
+        pcall(function() VFX.starEmitter.Color = ColorSequence.new(c) end)
+    end
+end
+
 --  ESP ENGINE
 -- ============================================================
 local ESP = {}
@@ -2711,33 +2868,22 @@ local function w2s(pos)
 end
 
 local function getBox(char)
-    local cam = workspace.CurrentCamera
-    if not cam then return nil end
-    local minX, minY = math.huge, math.huge
-    local maxX, maxY = -math.huge, -math.huge
-    local any = false
-    for _, p in ipairs(char:GetChildren()) do
-        if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" then
-            local cf, sz = p.CFrame, p.Size
-            for _, x in ipairs({-1,1}) do
-                for _, y in ipairs({-1,1}) do
-                    for _, z in ipairs({-1,1}) do
-                        local wp = (cf * CFrame.new(sz.X*0.5*x, sz.Y*0.5*y, sz.Z*0.5*z)).Position
-                        local sx, sy = w2s(wp)
-                        if sx then
-                            any = true
-                            if sx < minX then minX = sx end
-                            if sy < minY then minY = sy end
-                            if sx > maxX then maxX = sx end
-                            if sy > maxY then maxY = sy end
-                        end
-                    end
-                end
-            end
-        end
-    end
-    if not any then return nil end
-    return minX-1, minY-1, maxX+1, maxY+1
+    local head = char:FindFirstChild("Head")
+    local root = char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
+    local foot = char:FindFirstChild("LeftFoot") or char:FindFirstChild("Left Leg") or char:FindFirstChild("LowerTorso")
+    if not root then return nil end
+    local top = head and (head.Position + Vector3.new(0, 0.6, 0)) or (root.Position + Vector3.new(0, 2.5, 0))
+    local bot = foot and (foot.Position - Vector3.new(0, 0.3, 0)) or (root.Position - Vector3.new(0, 2.5, 0))
+    local tx, ty = w2s(top)
+    local bx, by = w2s(bot)
+    if not (tx and bx) then return nil end
+    local h = math.abs(by - ty)
+    if h < 4 then h = 4 end
+    local w = h * 0.45
+    local midX = (tx + bx) * 0.5
+    local minX, maxX = midX - w * 0.5, midX + w * 0.5
+    local minY, maxY = math.min(ty, by), math.max(ty, by)
+    return minX, minY, maxX, maxY
 end
 
 local BONES_R15 = {
@@ -2830,7 +2976,10 @@ function ESP.Enable()
         ESP.objects[pl] = nil
     end)
 
+    local espFrame = 0
     ESP.conn = RunService.RenderStepped:Connect(function()
+        espFrame = espFrame + 1
+        if espFrame % 2 == 1 then return end -- half rate for FPS
         local localChar = LocalPlayer.Character
         local localRoot = localChar and (
             localChar:FindFirstChild("HumanoidRootPart")
@@ -3166,7 +3315,21 @@ end
 do
     local page = tabAura.page
     local s = createSection(page, "Angel Aura", 0.48)
+    local sFx = createSection(page, "Character FX", 0.48)
     local auraOn = false
+
+    sFx:Toggle({Name="Petals", Flag="Petals", Default=false, Callback=function(v)
+        if v then VFX.StartPetals() else VFX.StopPetals() end
+    end})
+    sFx:ColorPicker({Name="  Petal Color", Flag="PetalColor", Default=Color3.fromRGB(255,180,200), Callback=function(c)
+        VFX.SetPetalColor(c)
+    end})
+    sFx:Toggle({Name="Stardust", Flag="Stardust", Default=false, Callback=function(v)
+        if v then VFX.StartStardust() else VFX.StopStardust() end
+    end})
+    sFx:ColorPicker({Name="  Stardust Color", Flag="StardustColor", Default=Color3.fromRGB(255,240,180), Callback=function(c)
+        VFX.SetStardustColor(c)
+    end})
 
     s:Toggle({Name="Enable Aura", Flag="AuraEnabled", Default=false, Callback=function(v)
         auraOn = v
@@ -3464,6 +3627,10 @@ do
         pcall(function() VFX.StopFog() end)
         pcall(function() VFX.StopBlur() end)
         pcall(function() VFX.StopAurora() end)
+        pcall(function() VFX.StopPetals() end)
+        pcall(function() VFX.StopStardust() end)
+        pcall(function() if AvatarStudio and AvatarStudio.Shutdown then AvatarStudio.Shutdown() end end)
+        pcall(function() if _G.OnisenseAvatarUnload then _G.OnisenseAvatarUnload() end end)
         pcall(function() if VFX.FPSBoostOff then VFX.FPSBoostOff() end end)
         pcall(function()
             if _G.OnisenseAuraUnload then _G.OnisenseAuraUnload() end
@@ -3512,6 +3679,468 @@ do
             Main.Visible = not Main.Visible
         end
     end)
+end
+
+
+-- ============================================================
+--  AVATAR STUDIO (local only, no separate UI)
+-- ============================================================
+local AvatarStudio = {}
+do
+    local RENDER_KEY = "OnisenseAvatar_Render"
+    local alive = true
+    local revision = 0
+    local selectedUserId = nil
+    local overlay = nil
+    local simulationConnection = nil
+    local descendantConnection = nil
+    local hidden = {}
+    local statusCb = function() end
+
+    local standardMotion = {
+        ["507766666"]="idle",["507766951"]="idle",["507777826"]="walk",
+        ["507767714"]="run",["507765000"]="jump",["507767968"]="fall",
+        ["507765644"]="climb",["507784897"]="swim",["507785072"]="swimidle",
+        ["180435571"]="idle",["180435792"]="idle",["180426354"]="walk",
+        ["125750702"]="jump",["180436148"]="fall",["180436334"]="climb",
+    }
+    local motionNames = {idle=true,walk=true,run=true,jump=true,fall=true,climb=true,swim=true,swimidle=true}
+
+    local function assetNumber(value)
+        return tostring(value):match("%d+")
+    end
+
+    local function setStatus(msg, failed)
+        statusCb(msg, failed)
+    end
+
+    function AvatarStudio.Clear()
+        pcall(function() RunService:UnbindFromRenderStep(RENDER_KEY) end)
+        if simulationConnection then pcall(function() simulationConnection:Disconnect() end) simulationConnection = nil end
+        if descendantConnection then pcall(function() descendantConnection:Disconnect() end) descendantConnection = nil end
+        if overlay then pcall(function() overlay:Destroy() end) overlay = nil end
+        for object, properties in pairs(hidden) do
+            if object.Parent then
+                for property, value in pairs(properties) do
+                    pcall(function() object[property] = value end)
+                end
+            end
+        end
+        table.clear(hidden)
+    end
+
+    local function hideObject(object)
+        if hidden[object] then return end
+        -- do not hide tools / scripts aggressively
+        if object:IsA("BasePart") then
+            -- keep HumanoidRootPart query for games that need it
+            if object.Name == "HumanoidRootPart" then return end
+            hidden[object] = { LocalTransparencyModifier = object.LocalTransparencyModifier }
+            object.LocalTransparencyModifier = 1
+        elseif object:IsA("Decal") or object:IsA("Texture") then
+            hidden[object] = { Transparency = object.Transparency }
+            object.Transparency = 1
+        end
+    end
+
+    local function buildAppearance(userId, token)
+        local character = LocalPlayer.Character
+        if not character then error("no character") end
+        local humanoid = character:FindFirstChildOfClass("Humanoid")
+        local root = character:FindFirstChild("HumanoidRootPart")
+        if not humanoid or not root or humanoid.Health <= 0 then error("character not ready") end
+        local sourceAnimator = humanoid:FindFirstChildOfClass("Animator")
+        if not sourceAnimator then error("no animator") end
+
+        local description = Players:GetHumanoidDescriptionFromUserIdAsync(userId)
+        local targetMotion = {
+            idle = description.IdleAnimation,
+            walk = description.WalkAnimation,
+            run = description.RunAnimation,
+            jump = description.JumpAnimation,
+            fall = description.FallAnimation,
+            climb = description.ClimbAnimation,
+            swim = description.SwimAnimation,
+        }
+        if not alive or revision ~= token or LocalPlayer.Character ~= character then
+            description:Destroy()
+            return false
+        end
+
+        local ok, model = pcall(function()
+            return Players:CreateHumanoidModelFromDescriptionAsync(description, humanoid.RigType)
+        end)
+        description:Destroy()
+        if not ok then error(model) end
+        if not alive or revision ~= token or LocalPlayer.Character ~= character then
+            model:Destroy()
+            return false
+        end
+
+        local visualHumanoid = model:FindFirstChildOfClass("Humanoid")
+        local visualRoot = model:FindFirstChild("HumanoidRootPart")
+        if not visualHumanoid or not visualRoot then
+            model:Destroy()
+            error("model failed")
+        end
+
+        visualHumanoid.EvaluateStateMachine = false
+        visualHumanoid.AutoRotate = false
+        visualHumanoid.PlatformStand = true
+        visualHumanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+        pcall(function() visualHumanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff end)
+        pcall(function() visualHumanoid.NameOcclusion = Enum.NameOcclusion.OccludeAll end)
+
+        local visualParts = {}
+        for _, object in ipairs(model:GetDescendants()) do
+            if object:IsA("BaseScript") then
+                object:Destroy()
+            elseif object:IsA("BasePart") then
+                object.CanCollide = false
+                object.CanTouch = false
+                object.CanQuery = false
+                object.Massless = true
+                object.Anchored = (object == visualRoot)
+                table.insert(visualParts, object)
+            end
+        end
+        visualRoot.Transparency = 1
+        model.Name = "Onisense_LocalAvatar"
+        -- isolate from game character systems
+        pcall(function() model:SetAttribute("IsAvatarPreview", true) end)
+
+        AvatarStudio.Clear()
+        overlay = model
+        model:PivotTo(root.CFrame)
+        -- parent under camera folder-like isolation: workspace but not as character
+        model.Parent = workspace
+
+        local visualAnimator = visualHumanoid:FindFirstChildOfClass("Animator")
+        if not visualAnimator then
+            visualAnimator = Instance.new("Animator")
+            visualAnimator.Parent = visualHumanoid
+        end
+        for _, animationTrack in ipairs(visualAnimator:GetPlayingAnimationTracks()) do
+            animationTrack:Stop(0)
+        end
+
+        for _, object in ipairs(character:GetDescendants()) do
+            hideObject(object)
+        end
+        descendantConnection = character.DescendantAdded:Connect(hideObject)
+
+        local motionById = {}
+        for id, motion in pairs(standardMotion) do
+            motionById[id] = motion
+        end
+        local function refreshMotionMap()
+            local animate = character:FindFirstChild("Animate")
+            if not animate then return end
+            for _, object in ipairs(animate:GetDescendants()) do
+                if object:IsA("Animation") then
+                    local ancestor = object.Parent
+                    while ancestor and ancestor ~= animate do
+                        local name = ancestor.Name:lower()
+                        if motionNames[name] then
+                            local id = assetNumber(object.AnimationId)
+                            if id then motionById[id] = name end
+                            break
+                        end
+                        ancestor = ancestor.Parent
+                    end
+                end
+            end
+        end
+        refreshMotionMap()
+
+        local mirrors = {}
+        local unavailable = {}
+        local mapTimer = 0
+        local canReplaceMotion = humanoid.RigType == Enum.HumanoidRigType.R15
+
+        local function loadAnimation(id)
+            local animation = Instance.new("Animation")
+            animation.AnimationId = "rbxassetid://" .. id
+            local loaded, animationTrack = pcall(function()
+                return visualAnimator:LoadAnimation(animation)
+            end)
+            animation:Destroy()
+            if loaded then return animationTrack end
+            return nil
+        end
+
+        local function dispose(entry)
+            if entry and entry.track then
+                entry.track:Stop(0)
+                entry.track:Destroy()
+            end
+        end
+
+        local function createMirror(sourceTrack)
+            local animation = sourceTrack.Animation
+            if not animation then return nil end
+            local sourceId = assetNumber(animation.AnimationId)
+            if not sourceId then return nil end
+            local chosenId = sourceId
+            local motion = motionById[sourceId]
+            local replacement = motion and targetMotion[motion]
+            if canReplaceMotion and replacement and replacement > 0 then
+                local replacementId = tostring(replacement)
+                if not unavailable[replacementId] then
+                    chosenId = replacementId
+                end
+            end
+            local animationTrack = loadAnimation(chosenId)
+            if not animationTrack and chosenId ~= sourceId then
+                unavailable[chosenId] = true
+                chosenId = sourceId
+                animationTrack = loadAnimation(sourceId)
+            end
+            if not animationTrack then return nil end
+            animationTrack.Priority = sourceTrack.Priority
+            animationTrack.Looped = sourceTrack.Looped
+            animationTrack:Play(0, math.max(sourceTrack.WeightCurrent, 0.001), sourceTrack.Speed)
+            return {
+                track = animationTrack,
+                sourceId = sourceId,
+                chosenId = chosenId,
+                createdAt = os.clock(),
+                positionInitialized = false,
+            }
+        end
+
+        simulationConnection = RunService.PreSimulation:Connect(function(dt)
+            if overlay ~= model or not root.Parent then return end
+            for _, part in ipairs(visualParts) do
+                if part.Parent then
+                    part.CanCollide = false
+                    part.CanTouch = false
+                    part.CanQuery = false
+                end
+            end
+            mapTimer = mapTimer + dt
+            if mapTimer >= 1 then
+                mapTimer = 0
+                refreshMotionMap()
+            end
+            local seen = {}
+            for _, sourceTrack in ipairs(sourceAnimator:GetPlayingAnimationTracks()) do
+                seen[sourceTrack] = true
+                local entry = mirrors[sourceTrack]
+                if not entry then
+                    entry = createMirror(sourceTrack)
+                    mirrors[sourceTrack] = entry
+                end
+                if entry then
+                    local visualTrack = entry.track
+                    if visualTrack.Length == 0
+                        and os.clock() - entry.createdAt > 4
+                        and entry.chosenId ~= entry.sourceId then
+                        unavailable[entry.chosenId] = true
+                        dispose(entry)
+                        entry = createMirror(sourceTrack)
+                        mirrors[sourceTrack] = entry
+                        visualTrack = entry and entry.track
+                    end
+                    if entry and visualTrack then
+                        visualTrack.Priority = sourceTrack.Priority
+                        visualTrack.Looped = sourceTrack.Looped
+                        local sourceLength = sourceTrack.Length
+                        local targetLength = visualTrack.Length
+                        local ratio = 1
+                        if entry.chosenId ~= entry.sourceId and sourceLength > 0 and targetLength > 0 then
+                            ratio = targetLength / sourceLength
+                        end
+                        local speed = sourceTrack.Speed * ratio
+                        local weight = math.clamp(sourceTrack.WeightCurrent, 0, 1)
+                        if not visualTrack.IsPlaying and sourceTrack.IsPlaying then
+                            visualTrack:Play(0, weight, speed)
+                            entry.positionInitialized = false
+                        end
+                        visualTrack:AdjustSpeed(speed)
+                        visualTrack:AdjustWeight(weight, 0)
+                        if targetLength > 0 then
+                            local desired = sourceTrack.TimePosition * ratio
+                            if visualTrack.Looped then
+                                desired = desired % targetLength
+                            else
+                                desired = math.clamp(desired, 0, math.max(0, targetLength - 0.001))
+                            end
+                            local difference = math.abs(visualTrack.TimePosition - desired)
+                            if visualTrack.Looped then
+                                difference = math.min(difference, math.abs(targetLength - difference))
+                            end
+                            if not entry.positionInitialized or difference > 0.1 then
+                                visualTrack.TimePosition = desired
+                                entry.positionInitialized = true
+                            end
+                        end
+                    end
+                end
+            end
+            for sourceTrack, entry in pairs(mirrors) do
+                if not seen[sourceTrack] then
+                    dispose(entry)
+                    mirrors[sourceTrack] = nil
+                end
+            end
+        end)
+
+        RunService:BindToRenderStep(RENDER_KEY, Enum.RenderPriority.Camera.Value + 1, function()
+            if overlay ~= model or not root.Parent or not visualRoot.Parent then return end
+            -- NEVER touch CameraSubject / CameraMode (Rivals FP fix)
+            visualRoot.CFrame = root.CFrame
+
+            for object in pairs(hidden) do
+                if object.Parent then
+                    if object:IsA("BasePart") then
+                        object.LocalTransparencyModifier = 1
+                    elseif object:IsA("Decal") or object:IsA("Texture") then
+                        object.Transparency = 1
+                    end
+                end
+            end
+
+            local camera = workspace.CurrentCamera
+            local head = character:FindFirstChild("Head")
+            local firstPerson = false
+            if camera and head and head:IsA("BasePart") then
+                local dist = (camera.CFrame.Position - head.Position).Magnitude
+                -- Rivals / FPS: treat as FP when camera is near head
+                firstPerson = dist < 2.5
+            end
+            -- also hide preview if game forces camera into head
+            if camera and camera.CameraSubject == humanoid then
+                local zoom = (camera.CFrame.Position - root.Position).Magnitude
+                if zoom < 3 then firstPerson = true end
+            end
+
+            for _, part in ipairs(visualParts) do
+                if part.Parent then
+                    part.LocalTransparencyModifier = firstPerson and 1 or 0
+                    part.CanCollide = false
+                    part.CanQuery = false
+                end
+            end
+        end)
+
+        return true
+    end
+
+    function AvatarStudio.Apply(username)
+        username = tostring(username or ""):match("^%s*(.-)%s*$") or ""
+        username = username:gsub("^@", "")
+        if username == "" then
+            setStatus("enter username", true)
+            return
+        end
+        revision = revision + 1
+        local token = revision
+        setStatus("loading...")
+        task.spawn(function()
+            local ok, err = pcall(function()
+                local userId = Players:GetUserIdFromNameAsync(username)
+                if not alive or revision ~= token then return end
+                local canonical = Players:GetNameFromUserIdAsync(userId)
+                if not alive or revision ~= token then return end
+                if not buildAppearance(userId, token) then return end
+                selectedUserId = userId
+                setStatus("applied @" .. canonical)
+            end)
+            if alive and revision == token and not ok then
+                warn("[Onisense Avatar] " .. tostring(err))
+                setStatus("failed", true)
+            end
+        end)
+    end
+
+    function AvatarStudio.Reset()
+        revision = revision + 1
+        selectedUserId = nil
+        AvatarStudio.Clear()
+        setStatus("reset")
+    end
+
+    function AvatarStudio.Shutdown()
+        alive = false
+        revision = revision + 1
+        selectedUserId = nil
+        AvatarStudio.Clear()
+    end
+
+    function AvatarStudio.SetStatusCallback(cb)
+        statusCb = cb or function() end
+    end
+
+    LocalPlayer.CharacterRemoving:Connect(function()
+        revision = revision + 1
+        AvatarStudio.Clear()
+    end)
+    LocalPlayer.CharacterAdded:Connect(function(character)
+        local saved = selectedUserId
+        if not saved then return end
+        revision = revision + 1
+        local token = revision
+        task.spawn(function()
+            local humanoid = character:WaitForChild("Humanoid", 10)
+            local root = character:WaitForChild("HumanoidRootPart", 10)
+            if not humanoid or not root then return end
+            humanoid:WaitForChild("Animator", 10)
+            if not alive or revision ~= token then return end
+            setStatus("reapplying...")
+            local ok, result = pcall(buildAppearance, saved, token)
+            if alive and revision == token then
+                if ok and result then setStatus("reapplied")
+                elseif not ok then setStatus("reapply failed", true) end
+            end
+        end)
+    end)
+
+    _G.OnisenseAvatarUnload = AvatarStudio.Shutdown
+end
+
+-- Avatar tab UI
+do
+    local page = tabAvatar.page
+    local s = createSection(page, "Local Avatar", 0.95)
+    s:Label({Text = "Only you can see this. Username required."})
+
+    local input = new("TextBox", {
+        Size = UDim2.new(1, 0, 0, 28),
+        BackgroundColor3 = Color3.fromRGB(22, 22, 22),
+        BorderSizePixel = 0,
+        Text = "",
+        PlaceholderText = "@username",
+        Font = Enum.Font.Gotham,
+        TextSize = 12,
+        TextColor3 = Theme.TEXT,
+        ClearTextOnFocus = false,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, s.body)
+    corner(0, input)
+    stroke(1, Color3.fromRGB(40,40,40), input)
+
+    local statusLbl = new("TextLabel", {
+        Size = UDim2.new(1, 0, 0, 18),
+        BackgroundTransparency = 1,
+        Text = "Ready",
+        Font = Enum.Font.Gotham,
+        TextSize = 11,
+        TextColor3 = Theme.TEXTSUB,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, s.body)
+
+    AvatarStudio.SetStatusCallback(function(msg, failed)
+        statusLbl.Text = tostring(msg)
+        statusLbl.TextColor3 = failed and Color3.fromRGB(255, 120, 120) or Theme.TEXTSUB
+    end)
+
+    s:Button({Name = "Apply Avatar", Callback = function()
+        AvatarStudio.Apply(input.Text)
+    end})
+    s:Button({Name = "Reset Avatar", Callback = function()
+        AvatarStudio.Reset()
+    end})
 end
 
 -- ============================================================
