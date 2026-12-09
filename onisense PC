@@ -941,17 +941,11 @@ do
 end
 
 local _lastTick, _fps = tick(), 0
-do
-    local _fpsAcc, _fpsCount = 0, 0
-    table.insert(_G.OnisenseConn, RunService.Heartbeat:Connect(function(dt)
-        _fpsAcc = _fpsAcc + dt
-        _fpsCount = _fpsCount + 1
-        if _fpsAcc >= 0.5 then
-            _fps = math.floor(_fpsCount / _fpsAcc + 0.5)
-            _fpsAcc = 0; _fpsCount = 0
-        end
-    end))
-end
+table.insert(_G.OnisenseConn, RunService.Heartbeat:Connect(function()
+    local now = tick()
+    _fps = math.floor(1 / math.max(now - _lastTick, 0.001))
+    _lastTick = now
+end))
 -- update only FPS/time labels (fixed size) - no layout shift
 do
     local acc = 0
@@ -965,33 +959,27 @@ do
     end))
 end
 
--- Rainbow (UI + Aura separate) — throttled: color update every ~0.05s
-do
-    local rbwAcc = 0
-    table.insert(_G.OnisenseConn, RunService.Heartbeat:Connect(function(dt)
-        if not Theme.UIRainbow and not Theme.AuraRainbow then return end
-        Theme.RainbowHue = (Theme.RainbowHue + dt * 0.15) % 1
-        rbwAcc = rbwAcc + dt
-        if rbwAcc < 0.05 then return end
-        rbwAcc = 0
-        local rainbowCol = Color3.fromHSV(Theme.RainbowHue, 0.75, 1)
+-- Rainbow (UI + Aura separate)
+table.insert(_G.OnisenseConn, RunService.Heartbeat:Connect(function(dt)
+    if not Theme.UIRainbow and not Theme.AuraRainbow then return end
+    Theme.RainbowHue = (Theme.RainbowHue + dt * 0.15) % 1
+    local rainbowCol = Color3.fromHSV(Theme.RainbowHue, 0.75, 1)
 
-        if Theme.UIRainbow then
-            Theme.Accent = rainbowCol
-            if AccentLine then AccentLine.BackgroundColor3 = rainbowCol end
-            if WmName then WmName.TextColor3 = rainbowCol end
-            for _, t in ipairs(TabButtons or {}) do
-                if t.bar and t.bar.BackgroundTransparency < 1 then
-                    t.bar.BackgroundColor3 = rainbowCol
-                end
+    if Theme.UIRainbow then
+        Theme.Accent = rainbowCol
+        if AccentLine then AccentLine.BackgroundColor3 = rainbowCol end
+        if WmName then WmName.TextColor3 = rainbowCol end
+        for _, t in ipairs(TabButtons or {}) do
+            if t.bar and t.bar.BackgroundTransparency < 1 then
+                t.bar.BackgroundColor3 = rainbowCol
             end
         end
+    end
 
-        if Theme.AuraRainbow and state.loaded then
-            AuraEngine.SetColor(rainbowCol)
-        end
-    end))
-end
+    if Theme.AuraRainbow and state.loaded then
+        AuraEngine.SetColor(rainbowCol)
+    end
+end))
 
 -- Sidebar
 local Sidebar = new("Frame", {
@@ -1010,8 +998,8 @@ local Content = new("Frame", {
 
 local TabButtons = {}
 local TabList = new("Frame", {Size=UDim2.new(1,0,1,0), BackgroundTransparency=1}, Sidebar)
-new("UIListLayout", {SortOrder=Enum.SortOrder.LayoutOrder, Padding=UDim.new(0,4)}, TabList)
-new("UIPadding", {PaddingTop=UDim.new(0,10), PaddingLeft=UDim.new(0,6), PaddingRight=UDim.new(0,6)}, TabList)
+new("UIListLayout", {SortOrder=Enum.SortOrder.LayoutOrder, Padding=UDim.new(0,2)}, TabList)
+new("UIPadding", {PaddingTop=UDim.new(0,4), PaddingLeft=UDim.new(0,4), PaddingRight=UDim.new(0,4)}, TabList)
 
 local function createTab(iconText, label)
     local btn = new("TextButton", {
@@ -1037,8 +1025,8 @@ local function createTab(iconText, label)
         ScrollBarThickness=3, ScrollBarImageColor3=Color3.fromRGB(50,50,50),
         CanvasSize=UDim2.new(0,0,0,0), AutomaticCanvasSize=Enum.AutomaticSize.Y, Visible=false, Parent=Content,
     })
-    new("UIPadding", {PaddingTop=UDim.new(0,12), PaddingLeft=UDim.new(0,12), PaddingRight=UDim.new(0,12), PaddingBottom=UDim.new(0,12)}, page)
-    new("UIListLayout", {SortOrder=Enum.SortOrder.LayoutOrder, Padding=UDim.new(0,12), FillDirection=Enum.FillDirection.Horizontal, Wraps=true}, page)
+    new("UIPadding", {PaddingTop=UDim.new(0,4), PaddingLeft=UDim.new(0,4), PaddingRight=UDim.new(0,4), PaddingBottom=UDim.new(0,4)}, page)
+    new("UIListLayout", {SortOrder=Enum.SortOrder.LayoutOrder, Padding=UDim.new(0,4), FillDirection=Enum.FillDirection.Horizontal, Wraps=true}, page)
 
     local data = {btn=btn, page=page, ico=ico, bar=bar}
     table.insert(TabButtons, data)
@@ -1079,7 +1067,7 @@ tabVisuals.bar.BackgroundColor3 = Theme.Accent
 -- ============================================================
 local function createSection(parent, title, widthScale)
     local sect = new("Frame", {
-        Size = UDim2.new(widthScale or 0.48, -6, 0, 0),
+        Size = UDim2.new(widthScale or 0.48, -2, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
         BackgroundColor3 = Color3.fromRGB(20,20,20), BorderSizePixel = 0,
     }, parent)
@@ -1087,18 +1075,18 @@ local function createSection(parent, title, widthScale)
     stroke(1, Color3.fromRGB(30,30,30), sect)
 
     local titleLbl = new("TextLabel", {
-        Size=UDim2.new(1,-16,0,22), Position=UDim2.new(0,10,0,4), BackgroundTransparency=1,
+        Size=UDim2.new(1,-12,0,16), Position=UDim2.new(0,6,0,2), BackgroundTransparency=1,
         Text=title, Font=Enum.Font.Gotham, TextSize=11, TextColor3=Theme.TEXTSUB,
         TextXAlignment=Enum.TextXAlignment.Left,
     }, sect)
     titleLbl:SetAttribute("OniRole", "sub")
 
     local body = new("Frame", {
-        Size=UDim2.new(1,-16,0,0), Position=UDim2.new(0,10,0,26),
+        Size=UDim2.new(1,-12,0,0), Position=UDim2.new(0,6,0,18),
         AutomaticSize=Enum.AutomaticSize.Y, BackgroundTransparency=1,
     }, sect)
-    new("UIListLayout", {SortOrder=Enum.SortOrder.LayoutOrder, Padding=UDim.new(0,3)}, body)
-    new("UIPadding", {PaddingBottom=UDim.new(0,10)}, body)
+    new("UIListLayout", {SortOrder=Enum.SortOrder.LayoutOrder, Padding=UDim.new(0,2)}, body)
+    new("UIPadding", {PaddingBottom=UDim.new(0,4)}, body)
 
     local api = {sect=sect, body=body}
 
@@ -1772,12 +1760,7 @@ function VFX.StartButterflies()
         data[i] = makeBF(i)
     end
 
-    -- 나비: Heartbeat로 충분 (물리 불필요), 각도 미리 계산
-    local RAD55 = math.rad(55)
-    local RAD40 = math.rad(40)
-    local RAD8  = math.rad(8)
-    local lwFHalfX = VFX.bfParts[1] and VFX.bfParts[1]:IsA("BasePart") and VFX.bfParts[1].Size.X * 0.5 or 0.3
-    VFX.bfConn = RunService.Heartbeat:Connect(function(dt)
+    VFX.bfConn = RunService.RenderStepped:Connect(function(dt)
         local r = hrp()
         if not r then return end
         local base = r.Position
@@ -1787,36 +1770,48 @@ function VFX.StartButterflies()
             d.orbitAngle = d.orbitAngle + dt * d.orbitSpeed
             d.flapT = d.flapT + dt * 9
             local radius = VFX.bfRadius + d.orbitRadiusBase
-            local ang = d.orbitAngle
 
-            local cosA = math.cos(ang)
-            local sinA = math.sin(ang)
-            local ox = cosA * radius
-            local oz = sinA * radius * 0.75
+            local ox = math.cos(d.orbitAngle) * radius
+            local oz = math.sin(d.orbitAngle) * radius * 0.75
             local oy = d.orbitHeight + math.sin(t * 2.0 + d.bobT) * 0.4
             local pos = base + Vector3.new(ox, oy, oz)
 
-            local nextA = ang + 0.18
+            local nextA = d.orbitAngle + 0.18
             local look = base + Vector3.new(
                 math.cos(nextA) * radius,
                 oy,
                 math.sin(nextA) * radius * 0.75
             )
+            -- body looks forward in flight direction (horizontal)
             local bodyCF = CFrame.new(pos, look)
             d.body.CFrame = bodyCF
             d.head.CFrame = bodyCF * CFrame.new(0, 0, -0.28)
             d.tail.CFrame = bodyCF * CFrame.new(0, 0, 0.26)
 
-            local ft = d.flapT
-            local flap  = math.sin(ft) * RAD55
-            local flapB = math.sin(ft - 0.35) * RAD40
-            local hwF = d.lwF.Size.X * 0.5
-            local hwB = d.lwB.Size.X * 0.5
+            -- flap: wings fold up/down around body long axis (roll)
+            local flap = math.sin(d.flapT) * math.rad(55)
+            local flapB = math.sin(d.flapT - 0.35) * math.rad(40)
 
-            d.lwF.CFrame = bodyCF * CFrame.new(-0.06, 0.02, -0.05) * CFrame.Angles(0, 0, flap)  * CFrame.new(-hwF, 0, 0)
-            d.rwF.CFrame = bodyCF * CFrame.new( 0.06, 0.02, -0.05) * CFrame.Angles(0, 0, -flap) * CFrame.new( hwF, 0, 0)
-            d.lwB.CFrame = bodyCF * CFrame.new(-0.05, 0.0,  0.12)  * CFrame.Angles(0,  RAD8, flapB)  * CFrame.new(-hwB, 0, 0)
-            d.rwB.CFrame = bodyCF * CFrame.new( 0.05, 0.0,  0.12)  * CFrame.Angles(0, -RAD8, -flapB) * CFrame.new( hwB, 0, 0)
+            -- left front: hinge on left side, extend outward on -X
+            d.lwF.CFrame = bodyCF
+                * CFrame.new(-0.06, 0.02, -0.05)
+                * CFrame.Angles(0, 0, flap)
+                * CFrame.new(-d.lwF.Size.X * 0.5, 0, 0)
+
+            d.rwF.CFrame = bodyCF
+                * CFrame.new(0.06, 0.02, -0.05)
+                * CFrame.Angles(0, 0, -flap)
+                * CFrame.new(d.rwF.Size.X * 0.5, 0, 0)
+
+            d.lwB.CFrame = bodyCF
+                * CFrame.new(-0.05, 0.0, 0.12)
+                * CFrame.Angles(0, math.rad(8), flapB)
+                * CFrame.new(-d.lwB.Size.X * 0.5, 0, 0)
+
+            d.rwB.CFrame = bodyCF
+                * CFrame.new(0.05, 0.0, 0.12)
+                * CFrame.Angles(0, math.rad(-8), -flapB)
+                * CFrame.new(d.rwB.Size.X * 0.5, 0, 0)
         end
     end)
     table.insert(_G.OnisenseConn, VFX.bfConn)
@@ -2092,16 +2087,11 @@ function VFX.StartFireflies()
         }
     end
 
-    -- Firefly: Heartbeat 충분 (반딧불이 위치 변화는 60fps 불필요)
-    -- Transparency 갱신은 2프레임에 1번으로 절반 부하 절감
-    local ffFrameSkip = 0
-    VFX.ffConn = RunService.Heartbeat:Connect(function(dt)
+    VFX.ffConn = RunService.RenderStepped:Connect(function(dt)
         local r = hrp()
         if not r then return end
         local base = r.Position
         local t = tick()
-        ffFrameSkip = ffFrameSkip + 1
-        local doGlow = ffFrameSkip % 2 == 0
         for _, d in ipairs(data) do
             d.angle   = d.angle + dt * d.speed
             d.glowT   = d.glowT + dt * 2.2
@@ -2110,10 +2100,10 @@ function VFX.StartFireflies()
             local oz = math.sin(d.angle) * rad
             local oy = d.height + math.sin(t * d.bobSpd + d.bobOff) * 1.2
             d.p.CFrame = CFrame.new(base + Vector3.new(ox, oy, oz))
-            if doGlow then
-                local gv = 0.5 + math.sin(d.glowT) * 0.5
+            local gv = 0.5 + math.sin(d.glowT) * 0.5
+            pcall(function()
                 d.p.Transparency = 0.1 + gv * 0.45
-            end
+            end)
         end
     end)
     table.insert(_G.OnisenseConn, VFX.ffConn)
@@ -2298,11 +2288,7 @@ function VFX.StartRain()
     VFX.rainEmitters = emitters
     VFX.rainEmitter = emitters[1]
 
-    -- Rain 볼륨 추적: Heartbeat + 3프레임 스킵 (위치 갱신 주기 ~20fps로도 충분)
-    local rainSkip = 0
-    VFX.rainConn = RunService.Heartbeat:Connect(function()
-        rainSkip = rainSkip + 1
-        if rainSkip % 3 ~= 0 then return end
+    VFX.rainConn = RunService.RenderStepped:Connect(function()
         local r = hrp()
         local cam = workspace.CurrentCamera
         if not r then return end
@@ -2326,6 +2312,7 @@ function VFX.StartRain()
                 end
             end
         end
+        -- keep folder under camera if possible
         if cam and folder.Parent ~= cam then
             pcall(function() folder.Parent = cam end)
         end
@@ -2562,7 +2549,7 @@ function VFX.StartAurora()
                 NumberSequenceKeypoint.new(0.9, trans0),
                 NumberSequenceKeypoint.new(1, 1),
             })
-            b.Segments = 10
+            b.Segments = 20
             b.CurveSize0 = math.random()*15
             b.CurveSize1 = math.random()*15
             b.Parent = p0
@@ -2585,25 +2572,10 @@ function VFX.StartAurora()
         }
     end
 
-    -- 색상 업데이트는 0.1초마다만 (ColorSequence 생성 비용 절감)
-    local auroraColorAcc = 0
     VFX.auroraConn = RunService.Heartbeat:Connect(function(dt)
         local cam = workspace.CurrentCamera
         local camPos = cam and cam.CFrame.Position or Vector3.new(0,0,0)
         local t = tick()
-        auroraColorAcc = auroraColorAcc + dt
-        local doColor = auroraColorAcc >= 0.1
-        if doColor then auroraColorAcc = 0 end
-
-        local h2, s2, v2, shift, cs
-        if doColor then
-            h2, s2, v2 = Color3.toHSV(_G.ONI_AuroraColor or col)
-            shift = (t * 0.08) % 1
-            cs = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, Color3.fromHSV((h2 + shift) % 1, s2, v2)),
-                ColorSequenceKeypoint.new(1, Color3.fromHSV((h2 + shift + 0.15) % 1, s2, v2)),
-            })
-        end
 
         for _, d in ipairs(stripData) do
             d.waveT = d.waveT + dt * 0.4
@@ -2617,12 +2589,18 @@ function VFX.StartAurora()
             d.p0.CFrame = CFrame.new(cx - d.len*0.5, cy, cz)
             d.p1.CFrame = CFrame.new(cx + d.len*0.5, cy - 80, cz + wave*0.3)
 
-            if doColor and cs then
-                pcall(function()
-                    d.beam1.Color = cs
-                    d.beam2.Color = cs
-                end)
-            end
+            -- 색상 흐름
+            local h2, s2, v2 = Color3.toHSV(_G.ONI_AuroraColor or col)
+            local shift = (t * 0.08) % 1
+            local newCol = Color3.fromHSV((h2 + shift) % 1, s2, v2)
+            pcall(function()
+                local cs = ColorSequence.new({
+                    ColorSequenceKeypoint.new(0, newCol),
+                    ColorSequenceKeypoint.new(1, Color3.fromHSV((h2+shift+0.15)%1, s2, v2)),
+                })
+                d.beam1.Color = cs
+                d.beam2.Color = cs
+            end)
         end
     end)
     table.insert(_G.OnisenseConn, VFX.auroraConn)
@@ -2655,7 +2633,7 @@ function VFX.StartPetals()
     VFX.StopPetals()
     local root = hrp()
     if not root then return end
-    local col = _G.ONI_PetalColor or Color3.fromRGB(255, 180, 200)
+    local col = _G.ONI_PetalColor or WHITE
 
     local att = Instance.new("Attachment")
     att.Name = "OniPetalAtt"
@@ -2713,7 +2691,7 @@ function VFX.StartStardust()
     VFX.StopStardust()
     local root = hrp()
     if not root then return end
-    local col = _G.ONI_StardustColor or Color3.fromRGB(255, 240, 180)
+    local col = _G.ONI_StardustColor or WHITE
 
     local att = Instance.new("Attachment")
     att.Name = "OniStarAtt"
@@ -2759,6 +2737,7 @@ function VFX.SetStardustColor(c)
     end
 end
 
+
 --  ESP ENGINE
 -- ============================================================
 local ESP = {}
@@ -2774,9 +2753,9 @@ local espCfg = {
     Distance = false,
     BodyGlow = false,
     BoxColor = Color3.fromRGB(255, 255, 255),
-    BonesColor = Color3.fromRGB(0, 220, 255),
+    BonesColor = Color3.fromRGB(255, 255, 255),
     NameColor = Color3.fromRGB(255, 255, 255),
-    DistColor = Color3.fromRGB(180, 255, 180),
+    DistColor = Color3.fromRGB(255, 255, 255),
     BodyGlowColor = Color3.fromRGB(255, 255, 255),
     BoxNeon = false,
     BonesNeon = false,
@@ -3199,7 +3178,7 @@ do
     sBones:Toggle({Name="Bones", Default=false, Callback=function(v)
         espCfg.Bones = v
     end})
-    sBones:ColorPicker({Name="  Bones Color", Default=Color3.fromRGB(0,220,255), Callback=function(c)
+    sBones:ColorPicker({Name="  Bones Color", Default=WHITE, Callback=function(c)
         espCfg.BonesColor = c
     end})
     neonToggle(sBones.body, "  Neon (glow)",
@@ -3220,7 +3199,7 @@ do
     sDist:Toggle({Name="Distance", Default=false, Callback=function(v)
         espCfg.Distance = v
     end})
-    sDist:ColorPicker({Name="  Dist Color", Default=Color3.fromRGB(180,255,180), Callback=function(c)
+    sDist:ColorPicker({Name="  Dist Color", Default=WHITE, Callback=function(c)
         espCfg.DistColor = c
     end})
 
@@ -3902,11 +3881,218 @@ do
     _G.OnisenseAvatarUnload = AvatarStudio.Shutdown
 end
 
+
+-- ============================================================
+--  CROSSHAIR
+-- ============================================================
+local Crosshair = {}
+Crosshair.enabled = false
+Crosshair.style = 1
+Crosshair.colors = {
+    Color3.new(1,1,1), Color3.new(1,1,1), Color3.new(1,1,1),
+    Color3.new(1,1,1), Color3.new(1,1,1), Color3.new(1,1,1),
+}
+Crosshair.colorCount = 1
+Crosshair.text = "Onisense"
+Crosshair.gui = nil
+Crosshair.conn = nil
+Crosshair.fixed = false
+
+function Crosshair.Stop()
+    Crosshair.enabled = false
+    if Crosshair.conn then pcall(function() Crosshair.conn:Disconnect() end) Crosshair.conn = nil end
+    if Crosshair.gui then pcall(function() Crosshair.gui:Destroy() end) Crosshair.gui = nil end
+end
+
+local function xhActiveColors()
+    local n = math.clamp(tonumber(Crosshair.colorCount) or 1, 1, 6)
+    local list = {}
+    for i = 1, n do
+        list[i] = Crosshair.colors[i] or Color3.new(1,1,1)
+    end
+    return list
+end
+
+local function xhLerpColor(a, b, t)
+    t = math.clamp(t, 0, 1)
+    return Color3.new(a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t, a.B + (b.B - a.B) * t)
+end
+
+local function xhCycleColor(list, t, speed)
+    local n = #list
+    if n <= 1 then return list[1] end
+    local phase = (t * speed) % n
+    local i = math.floor(phase) + 1
+    local j = (i % n) + 1
+    local f = phase - math.floor(phase)
+    f = f * f * (3 - 2 * f)
+    return xhLerpColor(list[i], list[j], f)
+end
+
+function Crosshair.Start()
+    Crosshair.Stop()
+    Crosshair.enabled = true
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "OnisenseCrosshair"
+    gui.ResetOnSpawn = false
+    gui.DisplayOrder = 2147483646
+    gui.IgnoreGuiInset = true
+    gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    pcall(function()
+        if gethui then gui.Parent = gethui() else gui.Parent = game:GetService("CoreGui") end
+    end)
+    if not gui.Parent then gui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+    Crosshair.gui = gui
+
+    local container = Instance.new("Frame")
+    container.BackgroundTransparency = 1
+    container.Size = UDim2.fromOffset(28, 28)
+    container.AnchorPoint = Vector2.new(0.5, 0.5)
+    container.ZIndex = 999999
+    container.Parent = gui
+
+    local lines = {Instance.new("Frame"), Instance.new("Frame"), Instance.new("Frame"), Instance.new("Frame")}
+    local layouts = {
+        {UDim2.fromOffset(3, -11), UDim2.new(0.5, -1.5, 0, 0)},
+        {UDim2.fromOffset(3, -11), UDim2.new(0.5, -1.5, 1, 11)},
+        {UDim2.fromOffset(-11, 3), UDim2.new(0, 0, 0.5, -1.5)},
+        {UDim2.fromOffset(-11, 3), UDim2.new(1, 11, 0.5, -1.5)},
+    }
+    for i, line in ipairs(lines) do
+        line.BorderSizePixel = 0
+        line.ZIndex = 999999
+        line.Size = layouts[i][1]
+        line.Position = layouts[i][2]
+        line.Parent = container
+        local st = Instance.new("UIStroke")
+        st.Color = Color3.new(0, 0, 0)
+        st.Thickness = 1
+        st.Parent = line
+    end
+    local top, bot, left, right = lines[1], lines[2], lines[3], lines[4]
+
+    local textLabel = Instance.new("TextLabel")
+    textLabel.Text = Crosshair.text
+    textLabel.Font = Enum.Font.Arcade
+    textLabel.TextSize = 16
+    textLabel.BackgroundTransparency = 1
+    textLabel.Size = UDim2.fromOffset(120, 20)
+    textLabel.ZIndex = 999999
+    textLabel.Parent = gui
+    local ts = Instance.new("UIStroke")
+    ts.Color = Color3.new(0, 0, 0)
+    ts.Thickness = 1
+    ts.Parent = textLabel
+
+    local t, rot = 0, 0
+    Crosshair.conn = RunService.RenderStepped:Connect(function(dt)
+        if not Crosshair.enabled then return end
+        t += dt
+        local x, y
+        if Crosshair.fixed then
+            local vs = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
+            x = (vs and vs.X or 1920) * 0.5
+            y = (vs and vs.Y or 1080) * 0.5
+        else
+            local m = UserInputService:GetMouseLocation()
+            x, y = m.X, m.Y
+        end
+        container.Position = UDim2.fromOffset(x, y)
+        textLabel.Position = UDim2.fromOffset(x - 60, y + 36)
+
+        local cycle = (rot % 360) / 360
+        local slow = (cycle > 0.80) and math.sin(((cycle - 0.80) / 0.20) * math.pi) or 0
+        rot = (rot + dt * (280 - 225 * slow)) % 360
+        container.Rotation = rot
+
+        local pulse = ((math.sin(t * 5.2) * 0.5 + 0.5) ^ 1.8)
+        local len = -11 - 20 * pulse
+        top.Size = UDim2.fromOffset(3, len)
+        bot.Size = UDim2.fromOffset(3, len)
+        bot.Position = UDim2.new(0.5, -1.5, 1, -len)
+        left.Size = UDim2.fromOffset(len, 3)
+        right.Size = UDim2.fromOffset(len, 3)
+        right.Position = UDim2.new(1, -len, 0.5, -1.5)
+
+        local list = xhActiveColors()
+        local c
+        if Crosshair.style == 2 then
+            c = xhCycleColor(list, t, 0.55)
+        else
+            local p = (t * 1.15) % 1
+            local hb
+            if p < 0.14 then
+                hb = math.sin((p / 0.14) * math.pi)
+            elseif p < 0.26 then
+                hb = 0.22 + 0.78 * math.sin(((p - 0.14) / 0.12) * math.pi)
+            else
+                hb = 0.14 + 0.05 * math.sin(p * 6.28318)
+            end
+            hb = math.clamp(hb, 0.12, 1)
+            local base = xhCycleColor(list, t, 0.18)
+            c = Color3.new(base.R * (0.18 + 0.82 * hb), base.G * (0.18 + 0.82 * hb), base.B * (0.18 + 0.82 * hb))
+        end
+        top.BackgroundColor3 = c
+        bot.BackgroundColor3 = c
+        left.BackgroundColor3 = c
+        right.BackgroundColor3 = c
+        textLabel.TextColor3 = c
+        textLabel.Text = Crosshair.text
+    end)
+    table.insert(_G.OnisenseConn, Crosshair.conn)
+end
+
+function Crosshair.SetStyle(n) Crosshair.style = tonumber(n) or 1 end
+function Crosshair.SetText(s) Crosshair.text = tostring(s or "Onisense") end
+function Crosshair.SetColorCount(n)
+    Crosshair.colorCount = math.clamp(math.floor(tonumber(n) or 1), 1, 6)
+end
+function Crosshair.SetColorAt(i, c)
+    i = math.clamp(math.floor(tonumber(i) or 1), 1, 6)
+    Crosshair.colors[i] = c or Color3.new(1,1,1)
+end
+
+
 -- ============================================================
 --  VISUAL
 -- ============================================================
 do
     local page = tabVisuals.page
+
+    -- Crosshair
+    local sXh = createSection(page, "Crosshair", 0.48)
+    sXh:Toggle({Name="Enable Crosshair", Flag="Crosshair", Default=false, Callback=function(v)
+        if v then Crosshair.Start() else Crosshair.Stop() end
+    end})
+    sXh:Label({Text="Style"})
+    sXh:Button({Name="Heartbeat", Callback=function() Crosshair.SetStyle(1) end})
+    sXh:Button({Name="Rainbow Cycle", Callback=function() Crosshair.SetStyle(2) end})
+    sXh:Slider({Name="Color Count (1-6)", Min=1, Max=6, Default=1, Step=1, Callback=function(v)
+        Crosshair.SetColorCount(v)
+    end})
+    for i = 1, 6 do
+        sXh:ColorPicker({Name="  Color "..i, Flag="CrosshairCol"..i, Default=WHITE, Callback=function(c)
+            Crosshair.SetColorAt(i, c)
+        end})
+    end
+    sXh:Label({Text="Name text"})
+    local xhInput = new("TextBox", {
+        Size = UDim2.new(1, 0, 0, 26),
+        BackgroundColor3 = Color3.fromRGB(22, 22, 22),
+        BorderSizePixel = 0,
+        Text = Crosshair.text,
+        PlaceholderText = "name",
+        Font = Enum.Font.Gotham,
+        TextSize = 12,
+        TextColor3 = Theme.TEXT,
+        ClearTextOnFocus = false,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, sXh.body)
+    corner(0, xhInput)
+    stroke(1, Color3.fromRGB(40,40,40), xhInput)
+    sXh:Button({Name="Apply Name", Callback=function()
+        Crosshair.SetText(xhInput.Text)
+    end})
 
     -- Trail / body FX
     local s = createSection(page, "Trail & FX", 0.48)
@@ -4005,13 +4191,13 @@ do
     sFx:Toggle({Name="Petals", Flag="Petals", Default=false, Callback=function(v)
         if v then VFX.StartPetals() else VFX.StopPetals() end
     end})
-    sFx:ColorPicker({Name="  Petal Color", Flag="PetalColor", Default=Color3.fromRGB(255,180,200), Callback=function(c)
+    sFx:ColorPicker({Name="  Petal Color", Flag="PetalColor", Default=WHITE, Callback=function(c)
         VFX.SetPetalColor(c)
     end})
     sFx:Toggle({Name="Stardust", Flag="Stardust", Default=false, Callback=function(v)
         if v then VFX.StartStardust() else VFX.StopStardust() end
     end})
-    sFx:ColorPicker({Name="  Stardust Color", Flag="StardustColor", Default=Color3.fromRGB(255,240,180), Callback=function(c)
+    sFx:ColorPicker({Name="  Stardust Color", Flag="StardustColor", Default=WHITE, Callback=function(c)
         VFX.SetStardustColor(c)
     end})
 
@@ -4609,6 +4795,7 @@ do
             if VFX.StopAurora then VFX.StopAurora() end
             if VFX.StopPetals then VFX.StopPetals() end
             if VFX.StopStardust then VFX.StopStardust() end
+            if Crosshair and Crosshair.Stop then Crosshair.Stop() end
             if VFX.FPSBoostOff then VFX.FPSBoostOff() end
             if VFX.RestoreFOV then VFX.RestoreFOV() end
         end end)
