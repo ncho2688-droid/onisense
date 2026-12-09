@@ -15,29 +15,6 @@ local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 
--- Mobile / touch detection + scale
-local IS_MOBILE = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
-pcall(function()
-    if UserInputService.TouchEnabled then
-        local cam = workspace.CurrentCamera
-        if cam and cam.ViewportSize.X > 0 and cam.ViewportSize.X <= 900 then
-            IS_MOBILE = true
-        end
-    end
-end)
-local UI = {
-    MainW = IS_MOBILE and 340 or 640,
-    MainH = IS_MOBILE and 420 or 560,
-    SideW = IS_MOBILE and 70 or 78,
-    TopH  = IS_MOBILE and 34 or 24,
-    TabH  = IS_MOBILE and 40 or 36,
-    RowH  = IS_MOBILE and 26 or 20,
-    Text  = IS_MOBILE and 13 or 12,
-    TextSm = IS_MOBILE and 12 or 11,
-    Toggle = IS_MOBILE and 16 or 12,
-    Pad   = IS_MOBILE and 8 or 8,
-}
-
 -- ============================================================
 --  AuraEngine
 -- ============================================================
@@ -794,8 +771,8 @@ _G.OnisenseGui = ScreenGui
 
 local Main = new("Frame", {
     Name = "Main",
-    Size = UDim2.new(0, UI.MainW, 0, UI.MainH),
-    Position = UDim2.new(0.5, -math.floor(UI.MainW/2), 0.5, -math.floor(UI.MainH/2)),
+    Size = UDim2.new(0, 640, 0, 560),
+    Position = UDim2.new(0.5, -320, 0.5, -280),
     BackgroundColor3 = Theme.BG,
     BorderSizePixel = 0, Active = true, Draggable = false,
 }, ScreenGui)
@@ -803,38 +780,30 @@ corner(0, Main)
 stroke(1, Theme.BORDER, Main)
 
 local TopBar = new("Frame", {
-    Size = UDim2.new(1,0,0,UI.TopH), BackgroundColor3 = Color3.fromRGB(14,14,14), BorderSizePixel = 0,
+    Size = UDim2.new(1,0,0,24), BackgroundColor3 = Color3.fromRGB(14,14,14), BorderSizePixel = 0,
     Active = true,
 }, Main)
 corner(0, TopBar)
 
--- drag: mobile = whole window, PC = top bar only | _uiLocked freezes position
+-- drag whole window (lock only while color picker open)
 local _dragLock = false
-local _uiLocked = false
 do
     local dragging, dragStart, startPos
-    local function beginDrag(inp)
-        if _dragLock or _uiLocked then return end
+    Main.InputBegan:Connect(function(inp)
+        if _dragLock then return end
         if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
             dragging = true
             dragStart = inp.Position
             startPos = Main.Position
         end
-    end
-    local function endDrag(inp)
+    end)
+    Main.InputEnded:Connect(function(inp)
         if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
             dragging = false
         end
-    end
-    if IS_MOBILE then
-        Main.InputBegan:Connect(beginDrag)
-        Main.InputEnded:Connect(endDrag)
-    else
-        TopBar.InputBegan:Connect(beginDrag)
-        TopBar.InputEnded:Connect(endDrag)
-    end
+    end)
     UserInputService.InputChanged:Connect(function(inp)
-        if not dragging or _dragLock or _uiLocked then return end
+        if not dragging or _dragLock then return end
         if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
             local d = inp.Position - dragStart
             Main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
@@ -1014,7 +983,7 @@ end))
 
 -- Sidebar
 local Sidebar = new("Frame", {
-    Size = UDim2.new(0, UI.SideW, 1, -UI.TopH), Position = UDim2.new(0,0,0,UI.TopH),
+    Size = UDim2.new(0, 78, 1, -24), Position = UDim2.new(0,0,0,24),
     BackgroundColor3 = Theme.SIDE, BorderSizePixel = 0,
 }, Main)
 new("Frame", {
@@ -1023,7 +992,7 @@ new("Frame", {
 }, Sidebar)
 
 local Content = new("Frame", {
-    Size = UDim2.new(1, -UI.SideW, 1, -UI.TopH), Position = UDim2.new(0,UI.SideW,0,UI.TopH),
+    Size = UDim2.new(1, -78, 1, -24), Position = UDim2.new(0,78,0,24),
     BackgroundColor3 = Theme.PANEL, BorderSizePixel = 0, ClipsDescendants = true,
 }, Main)
 
@@ -1034,7 +1003,7 @@ new("UIPadding", {PaddingTop=UDim.new(0,10), PaddingLeft=UDim.new(0,6), PaddingR
 
 local function createTab(iconText, label)
     local btn = new("TextButton", {
-        Size = UDim2.new(1,0,0,UI.TabH), BackgroundColor3 = Color3.fromRGB(24,24,24),
+        Size = UDim2.new(1,0,0,36), BackgroundColor3 = Color3.fromRGB(24,24,24),
         BackgroundTransparency = 1, Text = "", AutoButtonColor = false, BorderSizePixel = 0,
     }, TabList)
     corner(0, btn)
@@ -1071,7 +1040,7 @@ local function createTab(iconText, label)
         page.Visible = true
         btn.BackgroundTransparency = 0
         btn.BackgroundColor3 = Color3.fromRGB(28,28,28)
-        ico.TextColor3 = Color3.fromRGB(220,220,220)
+        ico.TextColor3 = Theme.TEXT
         bar.BackgroundTransparency = 0
         bar.BackgroundColor3 = Theme.Accent
     end)
@@ -1089,7 +1058,7 @@ local tabLua     = createTab("LUA", "Lua")
 tabVisuals.page.Visible = true
 tabVisuals.btn.BackgroundTransparency = 0
 tabVisuals.btn.BackgroundColor3 = Color3.fromRGB(28,28,28)
-tabVisuals.ico.TextColor3 = Color3.fromRGB(220,220,220)
+tabVisuals.ico.TextColor3 = Theme.TEXT
 tabVisuals.bar.BackgroundTransparency = 0
 tabVisuals.bar.BackgroundColor3 = Theme.Accent
 
@@ -1105,11 +1074,12 @@ local function createSection(parent, title, widthScale)
     corner(0, sect)
     stroke(1, Color3.fromRGB(30,30,30), sect)
 
-    new("TextLabel", {
+    local titleLbl = new("TextLabel", {
         Size=UDim2.new(1,-16,0,22), Position=UDim2.new(0,10,0,4), BackgroundTransparency=1,
-        Text=title, Font=Enum.Font.Gotham, TextSize=11, TextColor3=Color3.fromRGB(140,140,140),
+        Text=title, Font=Enum.Font.Gotham, TextSize=11, TextColor3=Theme.TEXTSUB,
         TextXAlignment=Enum.TextXAlignment.Left,
     }, sect)
+    titleLbl:SetAttribute("OniRole", "sub")
 
     local body = new("Frame", {
         Size=UDim2.new(1,-16,0,0), Position=UDim2.new(0,10,0,26),
@@ -1121,10 +1091,10 @@ local function createSection(parent, title, widthScale)
     local api = {sect=sect, body=body}
 
     function api:Toggle(opts)
-        local frame = new("Frame", {Size=UDim2.new(1,0,0,UI.RowH), BackgroundTransparency=1}, body)
+        local frame = new("Frame", {Size=UDim2.new(1,0,0,20), BackgroundTransparency=1}, body)
         -- classic small checkbox
         local box = new("TextButton", {
-            Size=UDim2.new(0,UI.Toggle,0,UI.Toggle), Position=UDim2.new(0,0,0.5,-UI.Toggle/2),
+            Size=UDim2.new(0,12,0,12), Position=UDim2.new(0,0,0.5,-6),
             BackgroundColor3 = opts.Default and Theme.Accent or Color3.fromRGB(24,24,24),
             Text = "", AutoButtonColor=false, BorderSizePixel=0,
         }, frame)
@@ -4072,47 +4042,75 @@ local function ApplyUITheme()
         Main.BackgroundColor3 = Theme.BG
         Sidebar.BackgroundColor3 = Theme.SIDE
         Content.BackgroundColor3 = Theme.PANEL
-        AccentLine.BackgroundColor3 = Theme.Accent
-        WmName.TextColor3 = Theme.Accent
-        WatermarkFrame.BackgroundColor3 = Theme.BG
+        TopBar.BackgroundColor3 = Color3.fromRGB(
+            math.clamp(math.floor(Theme.BG.R*255*0.85),0,255),
+            math.clamp(math.floor(Theme.BG.G*255*0.85),0,255),
+            math.clamp(math.floor(Theme.BG.B*255*0.85),0,255)
+        )
+        if AccentLine then AccentLine.BackgroundColor3 = Theme.Accent end
+        if WmName then WmName.TextColor3 = Theme.Accent end
+        if WmFps then WmFps.TextColor3 = Theme.TEXT end
+        if WmTime then WmTime.TextColor3 = Theme.TEXT end
+        if WatermarkFrame then WatermarkFrame.BackgroundColor3 = Theme.BG end
 
-        -- borders (UIStroke on Main)
+        for _, d in ipairs(ScreenGui:GetDescendants()) do
+            if d:IsA("UIStroke") then
+                d.Color = Theme.BORDER
+            end
+        end
+
+        -- body text + sub text by attribute / heuristics
         for _, d in ipairs(Main:GetDescendants()) do
-            if d:IsA("UIStroke") then
-                d.Color = Theme.BORDER
+            if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then
+                local role = d:GetAttribute("OniRole")
+                local txt = d.Text or ""
+                if role == "sub" or txt == "|" then
+                    d.TextColor3 = Theme.TEXTSUB
+                elseif role == "accent" then
+                    d.TextColor3 = Theme.Accent
+                elseif d.Name == "CloseBtn" or txt == "x" or txt == "X" then
+                    d.TextColor3 = Theme.TEXTSUB
+                else
+                    -- skip pure white color swatches etc.
+                    d.TextColor3 = Theme.TEXT
+                end
+            elseif d:IsA("Frame") and d:GetAttribute("OniRole") == "panel" then
+                d.BackgroundColor3 = Theme.PANEL
             end
-        end
-        for _, d in ipairs(WatermarkFrame:GetDescendants()) do
-            if d:IsA("UIStroke") then
-                d.Color = Theme.BORDER
-            end
-        end
-        -- stroke on Main itself
-        for _, d in ipairs(Main:GetChildren()) do
-            if d:IsA("UIStroke") then d.Color = Theme.BORDER end
-        end
-        for _, d in ipairs(ScreenGui:GetChildren()) do
-            if d:IsA("UIStroke") then d.Color = Theme.BORDER end
         end
 
-        -- text colors in content
+        -- tabs: inactive = TEXTSUB, active = TEXT + accent bar
+        for _, t in ipairs(TabButtons) do
+            if t.page and t.page.Visible then
+                if t.ico then t.ico.TextColor3 = Theme.TEXT end
+                if t.bar then
+                    t.bar.BackgroundTransparency = 0
+                    t.bar.BackgroundColor3 = Theme.Accent
+                end
+                if t.btn then
+                    t.btn.BackgroundTransparency = 0
+                end
+            else
+                if t.ico then t.ico.TextColor3 = Theme.TEXTSUB end
+                if t.bar then t.bar.BackgroundTransparency = 1 end
+                if t.btn then t.btn.BackgroundTransparency = 1 end
+            end
+        end
+
+        -- section cards
         for _, d in ipairs(Content:GetDescendants()) do
-            if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then
-                if d.TextColor3 ~= Theme.Accent then
-                    -- leave accent-colored alone roughly; set body text
-                    if d.Font == Enum.Font.Gotham or d.Font == Enum.Font.GothamMedium or d.Font == Enum.Font.Code then
-                        if d.TextSize <= 13 then
-                            d.TextColor3 = Theme.TEXT
-                        end
+            if d:IsA("Frame") and d.BackgroundTransparency < 1 then
+                local parent = d.Parent
+                if parent == Content or (parent and parent:IsA("ScrollingFrame")) then
+                    -- section outer frames roughly
+                    if d:FindFirstChildOfClass("TextLabel") and d:FindFirstChildOfClass("Frame") then
+                        d.BackgroundColor3 = Color3.fromRGB(
+                            math.clamp(math.floor(Theme.PANEL.R*255*0.92),0,255),
+                            math.clamp(math.floor(Theme.PANEL.G*255*0.92),0,255),
+                            math.clamp(math.floor(Theme.PANEL.B*255*0.92),0,255)
+                        )
                     end
                 end
-            end
-        end
-
-        -- tab accent bars
-        for _, t in ipairs(TabButtons) do
-            if t.bar and t.bar.BackgroundTransparency < 1 then
-                t.bar.BackgroundColor3 = Theme.Accent
             end
         end
     end)
@@ -4220,9 +4218,6 @@ do
 
     local MenuKey = Enum.KeyCode.RightControl
     s:Keybind({Name="Menu Key", Default=Enum.KeyCode.RightControl, Callback=function(k) MenuKey = k end})
-    s:Toggle({Name="UI Lock (고정)", Flag="UILock", Default=false, Callback=function(v)
-        _uiLocked = v
-    end})
 
     s:Toggle({Name="UI Rainbow", Flag="UIRainbow", Default=false, Callback=function(v)
         Theme.UIRainbow = v
@@ -4269,7 +4264,7 @@ do
         ApplyUITheme()
     end})
 
-    -- Config save / load
+    -- Config save / load (named multi-config)
     local function colorToStr(c)
         if not c then return "255,255,255" end
         return string.format("%d,%d,%d", math.floor(c.R*255+0.5), math.floor(c.G*255+0.5), math.floor(c.B*255+0.5))
@@ -4280,7 +4275,42 @@ do
         return WHITE
     end
 
-    s3:Button({Name="Save Config", Callback=function()
+    local CFG_DIR = "onisense/configs"
+    local selectedCfg = _G.ONI_SelectedConfig or "default"
+    local function ensureCfgDir()
+        if isfolder then
+            if not isfolder("onisense") then pcall(makefolder, "onisense") end
+            if not isfolder(CFG_DIR) then pcall(makefolder, CFG_DIR) end
+        end
+    end
+    local function sanitizeName(n)
+        n = tostring(n or ""):match("^%s*(.-)%s*$") or ""
+        n = n:gsub("[^%w%_%-%s]", "")
+        n = n:gsub("%s+", "_")
+        if n == "" then n = "default" end
+        return n:sub(1, 32)
+    end
+    local function cfgPath(name)
+        return CFG_DIR .. "/" .. sanitizeName(name) .. ".txt"
+    end
+    local function listConfigs()
+        local names = {}
+        ensureCfgDir()
+        local ok, files = pcall(function()
+            if listfiles then return listfiles(CFG_DIR) end
+            return {}
+        end)
+        if ok and type(files) == "table" then
+            for _, f in ipairs(files) do
+                local name = tostring(f):match("([^/\\]+)%.txt$")
+                if name then table.insert(names, name) end
+            end
+        end
+        table.sort(names)
+        if #names == 0 then table.insert(names, "default") end
+        return names
+    end
+    local function buildConfigLines()
         local lines = {}
         for k, v in pairs(_G) do
             if type(k) == "string" and k:sub(1, 4) == "ONI_" then
@@ -4296,33 +4326,16 @@ do
                 end
             end
         end
-        -- also theme
         table.insert(lines, "THEME_Accent=col:" .. colorToStr(Theme.Accent))
         table.insert(lines, "THEME_BG=col:" .. colorToStr(Theme.BG))
         table.insert(lines, "THEME_PANEL=col:" .. colorToStr(Theme.PANEL))
         table.insert(lines, "THEME_SIDE=col:" .. colorToStr(Theme.SIDE))
         table.insert(lines, "THEME_BORDER=col:" .. colorToStr(Theme.BORDER))
         table.insert(lines, "THEME_TEXT=col:" .. colorToStr(Theme.TEXT))
-
-        local ok, err = pcall(function()
-            if isfolder and not isfolder("onisense") then makefolder("onisense") end
-            writefile("onisense/config.txt", table.concat(lines, "\n"))
-        end)
-        if ok then
-            print("[Onisense] Config saved")
-        else
-            warn("[Onisense] Save failed: " .. tostring(err))
-        end
-    end})
-
-    s3:Button({Name="Load Config", Callback=function()
-        local ok, raw = pcall(function()
-            return readfile("onisense/config.txt")
-        end)
-        if not ok or not raw then
-            warn("[Onisense] No config found")
-            return
-        end
+        table.insert(lines, "THEME_TEXTSUB=col:" .. colorToStr(Theme.TEXTSUB or Color3.fromRGB(100,100,100)))
+        return lines
+    end
+    local function applyConfigRaw(raw)
         for line in tostring(raw):gmatch("[^\r\n]+") do
             local key, typ, val = line:match("^([%w_]+)=(%w+):(.+)$")
             if key and typ and val then
@@ -4340,6 +4353,7 @@ do
                     elseif name == "SIDE" then Theme.SIDE = value; _G.ONI_UISidebar = value
                     elseif name == "BORDER" then Theme.BORDER = value; _G.ONI_UIBorder = value
                     elseif name == "TEXT" then Theme.TEXT = value; _G.ONI_UIText = value
+                    elseif name == "TEXTSUB" then Theme.TEXTSUB = value
                     end
                 elseif key:sub(1, 4) == "ONI_" then
                     _G[key] = value
@@ -4350,7 +4364,150 @@ do
         if state.loaded and _G.ONI_AuraColor then
             pcall(function() AuraEngine.SetColor(_G.ONI_AuraColor) end)
         end
-        print("[Onisense] Config loaded")
+    end
+
+    s3:Label({Text = "Config name"})
+    local cfgInput = new("TextBox", {
+        Size = UDim2.new(1, 0, 0, 26),
+        BackgroundColor3 = Color3.fromRGB(22, 22, 22),
+        BorderSizePixel = 0,
+        Text = selectedCfg,
+        PlaceholderText = "config name",
+        Font = Enum.Font.Gotham,
+        TextSize = 12,
+        TextColor3 = Theme.TEXT,
+        ClearTextOnFocus = false,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, s3.body)
+    corner(0, cfgInput)
+    stroke(1, Color3.fromRGB(40,40,40), cfgInput)
+
+    local cfgStatus = new("TextLabel", {
+        Size = UDim2.new(1, 0, 0, 18),
+        BackgroundTransparency = 1,
+        Text = "Selected: " .. selectedCfg,
+        Font = Enum.Font.Gotham,
+        TextSize = 11,
+        TextColor3 = Theme.TEXTSUB,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, s3.body)
+
+    local listFrame = new("Frame", {
+        Size = UDim2.new(1, 0, 0, 90),
+        BackgroundColor3 = Color3.fromRGB(16,16,16),
+        BorderSizePixel = 0,
+        ClipsDescendants = true,
+    }, s3.body)
+    corner(0, listFrame)
+    stroke(1, Color3.fromRGB(36,36,36), listFrame)
+    local listScroll = new("ScrollingFrame", {
+        Size = UDim2.new(1, -4, 1, -4),
+        Position = UDim2.new(0, 2, 0, 2),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ScrollBarThickness = 3,
+        CanvasSize = UDim2.new(0,0,0,0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    }, listFrame)
+    new("UIListLayout", {SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2)}, listScroll)
+
+    local listBtns = {}
+    local function refreshCfgList()
+        for _, b in ipairs(listBtns) do pcall(function() b:Destroy() end) end
+        listBtns = {}
+        for _, name in ipairs(listConfigs()) do
+            local btn = new("TextButton", {
+                Size = UDim2.new(1, -4, 0, 22),
+                BackgroundColor3 = (name == selectedCfg) and Color3.fromRGB(40,40,48) or Color3.fromRGB(24,24,24),
+                BorderSizePixel = 0,
+                Text = "  " .. name,
+                Font = Enum.Font.Gotham,
+                TextSize = 11,
+                TextColor3 = Theme.TEXT,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                AutoButtonColor = false,
+            }, listScroll)
+            btn.MouseButton1Click:Connect(function()
+                selectedCfg = name
+                _G.ONI_SelectedConfig = name
+                cfgInput.Text = name
+                cfgStatus.Text = "Selected: " .. name
+                refreshCfgList()
+            end)
+            table.insert(listBtns, btn)
+        end
+    end
+    refreshCfgList()
+
+    s3:Button({Name="Save Config", Callback=function()
+        local name = sanitizeName(cfgInput.Text)
+        selectedCfg = name
+        _G.ONI_SelectedConfig = name
+        ensureCfgDir()
+        local lines = buildConfigLines()
+        local ok, err = pcall(function()
+            writefile(cfgPath(name), table.concat(lines, "\n"))
+        end)
+        if ok then
+            cfgStatus.Text = "Saved: " .. name
+            cfgStatus.TextColor3 = Color3.fromRGB(120, 220, 140)
+            refreshCfgList()
+            print("[Onisense] Config saved:", name)
+        else
+            cfgStatus.Text = "Save failed"
+            cfgStatus.TextColor3 = Color3.fromRGB(255, 100, 100)
+            warn("[Onisense] Save failed:", err)
+        end
+    end})
+
+    s3:Button({Name="Load Config", Callback=function()
+        local name = sanitizeName(cfgInput.Text ~= "" and cfgInput.Text or selectedCfg)
+        local ok, raw = pcall(function() return readfile(cfgPath(name)) end)
+        if not ok or not raw then
+            -- fallback old single config
+            ok, raw = pcall(function() return readfile("onisense/config.txt") end)
+        end
+        if not ok or not raw then
+            cfgStatus.Text = "Not found: " .. name
+            cfgStatus.TextColor3 = Color3.fromRGB(255, 100, 100)
+            warn("[Onisense] No config found:", name)
+            return
+        end
+        selectedCfg = name
+        _G.ONI_SelectedConfig = name
+        applyConfigRaw(raw)
+        cfgStatus.Text = "Loaded: " .. name
+        cfgStatus.TextColor3 = Color3.fromRGB(120, 220, 140)
+        refreshCfgList()
+        print("[Onisense] Config loaded:", name)
+    end})
+
+    s3:Button({Name="Delete Config", Callback=function()
+        local name = sanitizeName(cfgInput.Text ~= "" and cfgInput.Text or selectedCfg)
+        if name == "default" then
+            cfgStatus.Text = "Cannot delete default"
+            cfgStatus.TextColor3 = Color3.fromRGB(255, 160, 80)
+            return
+        end
+        local ok = pcall(function()
+            if delfile then delfile(cfgPath(name)) end
+        end)
+        if ok then
+            cfgStatus.Text = "Deleted: " .. name
+            selectedCfg = "default"
+            cfgInput.Text = "default"
+            _G.ONI_SelectedConfig = "default"
+            refreshCfgList()
+        else
+            cfgStatus.Text = "Delete failed"
+            cfgStatus.TextColor3 = Color3.fromRGB(255, 100, 100)
+        end
+    end})
+
+    s3:Button({Name="Refresh List", Callback=function()
+        refreshCfgList()
+        cfgStatus.Text = "List refreshed"
+        cfgStatus.TextColor3 = Theme.TEXTSUB
     end})
 
     s3:Button({Name="Reset Colors", Callback=function()
@@ -4360,6 +4517,7 @@ do
         Theme.SIDE = Color3.fromRGB(12,12,12)
         Theme.BORDER = Color3.fromRGB(28,28,28)
         Theme.TEXT = Color3.fromRGB(200,200,200)
+        Theme.TEXTSUB = Color3.fromRGB(100,100,100)
         Theme.UIRainbow = false
         ApplyUITheme()
     end})
@@ -4521,29 +4679,4 @@ do
     end})
 end
 
--- Mobile open button (top-left, wide) + always show on touch
-do
-    local openBtn = new("TextButton", {
-        Name = "OnisenseOpen",
-        Size = UDim2.new(0, 72, 0, 34),
-        Position = UDim2.new(0, 12, 0, 58),
-        BackgroundColor3 = Color3.fromRGB(18,18,18),
-        BorderSizePixel = 0,
-        Text = "ONI",
-        Font = Enum.Font.GothamBold,
-        TextSize = 13,
-        TextColor3 = Color3.fromRGB(200,200,200),
-        AutoButtonColor = false,
-        ZIndex = 100,
-    }, ScreenGui)
-    corner(0, openBtn)
-    stroke(1, Color3.fromRGB(60,60,60), openBtn)
-    openBtn.MouseButton1Click:Connect(function()
-        Main.Visible = not Main.Visible
-    end)
-end
-if IS_MOBILE then
-    print("[Onisense] Mobile mode | ONI = menu, Settings = UI Lock")
-else
-    print("[Onisense] Loaded | RightControl to toggle")
-end
+print("[Onisense] Loaded | RightControl to toggle")
