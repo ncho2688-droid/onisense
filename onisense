@@ -26,16 +26,16 @@ pcall(function()
     end
 end)
 local UI = {
-    MainW = IS_MOBILE and 360 or 640,
-    MainH = IS_MOBILE and 480 or 560,
-    SideW = IS_MOBILE and 64 or 78,
-    TopH  = IS_MOBILE and 36 or 24,
-    TabH  = IS_MOBILE and 42 or 36,
-    RowH  = IS_MOBILE and 28 or 20,
-    Text  = IS_MOBILE and 14 or 12,
+    MainW = IS_MOBILE and 340 or 640,
+    MainH = IS_MOBILE and 420 or 560,
+    SideW = IS_MOBILE and 70 or 78,
+    TopH  = IS_MOBILE and 34 or 24,
+    TabH  = IS_MOBILE and 40 or 36,
+    RowH  = IS_MOBILE and 26 or 20,
+    Text  = IS_MOBILE and 13 or 12,
     TextSm = IS_MOBILE and 12 or 11,
-    Toggle = IS_MOBILE and 18 or 12,
-    Pad   = IS_MOBILE and 10 or 8,
+    Toggle = IS_MOBILE and 16 or 12,
+    Pad   = IS_MOBILE and 8 or 8,
 }
 
 -- ============================================================
@@ -808,25 +808,33 @@ local TopBar = new("Frame", {
 }, Main)
 corner(0, TopBar)
 
--- drag only from top bar
+-- drag: mobile = whole window, PC = top bar only | _uiLocked freezes position
 local _dragLock = false
+local _uiLocked = false
 do
     local dragging, dragStart, startPos
-    TopBar.InputBegan:Connect(function(inp)
-        if _dragLock then return end
+    local function beginDrag(inp)
+        if _dragLock or _uiLocked then return end
         if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
             dragging = true
             dragStart = inp.Position
             startPos = Main.Position
         end
-    end)
-    TopBar.InputEnded:Connect(function(inp)
+    end
+    local function endDrag(inp)
         if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
             dragging = false
         end
-    end)
+    end
+    if IS_MOBILE then
+        Main.InputBegan:Connect(beginDrag)
+        Main.InputEnded:Connect(endDrag)
+    else
+        TopBar.InputBegan:Connect(beginDrag)
+        TopBar.InputEnded:Connect(endDrag)
+    end
     UserInputService.InputChanged:Connect(function(inp)
-        if not dragging or _dragLock then return end
+        if not dragging or _dragLock or _uiLocked then return end
         if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
             local d = inp.Position - dragStart
             Main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
@@ -4212,6 +4220,9 @@ do
 
     local MenuKey = Enum.KeyCode.RightControl
     s:Keybind({Name="Menu Key", Default=Enum.KeyCode.RightControl, Callback=function(k) MenuKey = k end})
+    s:Toggle({Name="UI Lock (고정)", Flag="UILock", Default=false, Callback=function(v)
+        _uiLocked = v
+    end})
 
     s:Toggle({Name="UI Rainbow", Flag="UIRainbow", Default=false, Callback=function(v)
         Theme.UIRainbow = v
@@ -4510,17 +4521,17 @@ do
     end})
 end
 
--- Mobile open button
-if IS_MOBILE then
+-- Mobile open button (top-left, wide) + always show on touch
+do
     local openBtn = new("TextButton", {
         Name = "OnisenseOpen",
-        Size = UDim2.new(0, 52, 0, 52),
-        Position = UDim2.new(1, -64, 0.5, -26),
+        Size = UDim2.new(0, 72, 0, 34),
+        Position = UDim2.new(0, 12, 0, 58),
         BackgroundColor3 = Color3.fromRGB(18,18,18),
         BorderSizePixel = 0,
         Text = "ONI",
         Font = Enum.Font.GothamBold,
-        TextSize = 14,
+        TextSize = 13,
         TextColor3 = Color3.fromRGB(200,200,200),
         AutoButtonColor = false,
         ZIndex = 100,
@@ -4530,8 +4541,9 @@ if IS_MOBILE then
     openBtn.MouseButton1Click:Connect(function()
         Main.Visible = not Main.Visible
     end)
-    -- start hidden optional; keep visible
-    print("[Onisense] Mobile mode | tap ONI button to toggle")
+end
+if IS_MOBILE then
+    print("[Onisense] Mobile mode | ONI = menu, Settings = UI Lock")
 else
     print("[Onisense] Loaded | RightControl to toggle")
 end
