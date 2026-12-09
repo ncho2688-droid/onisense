@@ -2409,11 +2409,25 @@ function VFX.SetBlurSize(sz)
     end
 end
 
+-- save original FOV once so unload can restore
+VFX._origFOV = nil
 function VFX.SetFOV(v)
     local cam = workspace.CurrentCamera
-    if cam then
-        pcall(function() cam.FieldOfView = math.clamp(v, 10, 120) end)
+    if not cam then return end
+    if VFX._origFOV == nil then
+        VFX._origFOV = cam.FieldOfView
     end
+    pcall(function() cam.FieldOfView = math.clamp(v, 10, 120) end)
+end
+
+function VFX.RestoreFOV()
+    local cam = workspace.CurrentCamera
+    if not cam then return end
+    local fov = VFX._origFOV
+    if type(fov) ~= "number" then fov = 70 end
+    pcall(function() cam.FieldOfView = fov end)
+    VFX._origFOV = nil
+    _G.ONI_FOV = nil
 end
 
 -- ── 해상도 조절 ────────────────────────────────────────────────
@@ -3632,6 +3646,9 @@ do
         pcall(function() if AvatarStudio and AvatarStudio.Shutdown then AvatarStudio.Shutdown() end end)
         pcall(function() if _G.OnisenseAvatarUnload then _G.OnisenseAvatarUnload() end end)
         pcall(function() if VFX.FPSBoostOff then VFX.FPSBoostOff() end end)
+        pcall(function() if VFX.RestoreFOV then VFX.RestoreFOV() end end)
+        pcall(function() if VFX.StopFog then VFX.StopFog() end end)
+        pcall(function() if VFX.StopBlur then VFX.StopBlur() end end)
         pcall(function()
             if _G.OnisenseAuraUnload then _G.OnisenseAuraUnload() end
         end)
