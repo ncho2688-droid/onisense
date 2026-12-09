@@ -15,6 +15,29 @@ local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 
+-- Mobile / touch detection + scale
+local IS_MOBILE = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+pcall(function()
+    if UserInputService.TouchEnabled then
+        local cam = workspace.CurrentCamera
+        if cam and cam.ViewportSize.X > 0 and cam.ViewportSize.X <= 900 then
+            IS_MOBILE = true
+        end
+    end
+end)
+local UI = {
+    MainW = IS_MOBILE and 360 or 640,
+    MainH = IS_MOBILE and 480 or 560,
+    SideW = IS_MOBILE and 64 or 78,
+    TopH  = IS_MOBILE and 36 or 24,
+    TabH  = IS_MOBILE and 42 or 36,
+    RowH  = IS_MOBILE and 28 or 20,
+    Text  = IS_MOBILE and 14 or 12,
+    TextSm = IS_MOBILE and 12 or 11,
+    Toggle = IS_MOBILE and 18 or 12,
+    Pad   = IS_MOBILE and 10 or 8,
+}
+
 -- ============================================================
 --  AuraEngine
 -- ============================================================
@@ -771,8 +794,8 @@ _G.OnisenseGui = ScreenGui
 
 local Main = new("Frame", {
     Name = "Main",
-    Size = UDim2.new(0, 640, 0, 560),
-    Position = UDim2.new(0.5, -320, 0.5, -280),
+    Size = UDim2.new(0, UI.MainW, 0, UI.MainH),
+    Position = UDim2.new(0.5, -math.floor(UI.MainW/2), 0.5, -math.floor(UI.MainH/2)),
     BackgroundColor3 = Theme.BG,
     BorderSizePixel = 0, Active = true, Draggable = false,
 }, ScreenGui)
@@ -780,7 +803,7 @@ corner(0, Main)
 stroke(1, Theme.BORDER, Main)
 
 local TopBar = new("Frame", {
-    Size = UDim2.new(1,0,0,24), BackgroundColor3 = Color3.fromRGB(14,14,14), BorderSizePixel = 0,
+    Size = UDim2.new(1,0,0,UI.TopH), BackgroundColor3 = Color3.fromRGB(14,14,14), BorderSizePixel = 0,
     Active = true,
 }, Main)
 corner(0, TopBar)
@@ -983,7 +1006,7 @@ end))
 
 -- Sidebar
 local Sidebar = new("Frame", {
-    Size = UDim2.new(0, 78, 1, -24), Position = UDim2.new(0,0,0,24),
+    Size = UDim2.new(0, UI.SideW, 1, -UI.TopH), Position = UDim2.new(0,0,0,UI.TopH),
     BackgroundColor3 = Theme.SIDE, BorderSizePixel = 0,
 }, Main)
 new("Frame", {
@@ -992,7 +1015,7 @@ new("Frame", {
 }, Sidebar)
 
 local Content = new("Frame", {
-    Size = UDim2.new(1, -78, 1, -24), Position = UDim2.new(0,78,0,24),
+    Size = UDim2.new(1, -UI.SideW, 1, -UI.TopH), Position = UDim2.new(0,UI.SideW,0,UI.TopH),
     BackgroundColor3 = Theme.PANEL, BorderSizePixel = 0, ClipsDescendants = true,
 }, Main)
 
@@ -1003,7 +1026,7 @@ new("UIPadding", {PaddingTop=UDim.new(0,10), PaddingLeft=UDim.new(0,6), PaddingR
 
 local function createTab(iconText, label)
     local btn = new("TextButton", {
-        Size = UDim2.new(1,0,0,36), BackgroundColor3 = Color3.fromRGB(24,24,24),
+        Size = UDim2.new(1,0,0,UI.TabH), BackgroundColor3 = Color3.fromRGB(24,24,24),
         BackgroundTransparency = 1, Text = "", AutoButtonColor = false, BorderSizePixel = 0,
     }, TabList)
     corner(0, btn)
@@ -1050,7 +1073,7 @@ end
 local tabVisuals = createTab("VIS", "Visual")
 local tabESP     = createTab("ESP", "ESP")
 local tabAura    = createTab("AUR", "Aura")
-local tabAvatar  = createTab("AVT", "Avatar")
+local tabWorld   = createTab("WLD", "World")
 local tabSettings= createTab("SET", "Settings")
 local tabPlayers = createTab("PLY", "Players")
 local tabLua     = createTab("LUA", "Lua")
@@ -1090,10 +1113,10 @@ local function createSection(parent, title, widthScale)
     local api = {sect=sect, body=body}
 
     function api:Toggle(opts)
-        local frame = new("Frame", {Size=UDim2.new(1,0,0,20), BackgroundTransparency=1}, body)
+        local frame = new("Frame", {Size=UDim2.new(1,0,0,UI.RowH), BackgroundTransparency=1}, body)
         -- classic small checkbox
         local box = new("TextButton", {
-            Size=UDim2.new(0,12,0,12), Position=UDim2.new(0,0,0.5,-6),
+            Size=UDim2.new(0,UI.Toggle,0,UI.Toggle), Position=UDim2.new(0,0,0.5,-UI.Toggle/2),
             BackgroundColor3 = opts.Default and Theme.Accent or Color3.fromRGB(24,24,24),
             Text = "", AutoButtonColor=false, BorderSizePixel=0,
         }, frame)
@@ -3219,485 +3242,248 @@ do
         end)
 end
 
+
 -- ============================================================
---  VISUAL
+--  SHADER ENGINE (pshade-style lighting, no external UI)
 -- ============================================================
-do
-    local page = tabVisuals.page
+local Shader = {}
+Shader.enabled = false
+Shader.preset = "default"
+Shader.objs = {}
+Shader.backup = nil
+Shader.conn = nil
 
-    -- ── 트레일 / 나비 / 번개 / 바디 트레일 ──────────────────────
-    local s = createSection(page, "Trail & FX", 0.48)
+local Lighting = game:GetService("Lighting")
+local Terrain = workspace:FindFirstChildOfClass("Terrain")
 
-    s:Toggle({Name="Trail", Flag="Trail", Default=false, Callback=function(v)
-        if v then VFX.StartTrail() else VFX.StopTrail() end
-    end})
-    s:ColorPicker({Name="  Trail Color", Flag="TrailColor", Default=WHITE, Callback=function(c)
-        _G.ONI_TrailColor = c
-        VFX.SetTrailColor(c)
-    end})
-
-    s:Toggle({Name="Butterflies", Flag="Butterfly", Default=false, Callback=function(v)
-        if v then VFX.StartButterflies() else VFX.StopButterflies() end
-    end})
-    s:ColorPicker({Name="  Butterfly Color", Flag="ButterflyColor", Default=WHITE, Callback=function(c)
-        _G.ONI_ButterflyColor = c
-        VFX.SetButterflyColor(c)
-    end})
-    s:Slider({Name="  Butterfly Radius", Min=2, Max=25, Default=5, Step=1, Callback=function(v)
-        VFX.bfRadius = v
-    end})
-
-    s:Toggle({Name="Lightning", Flag="Lightning", Default=false, Callback=function(v)
-        if v then VFX.StartLightning() else VFX.StopLightning() end
-    end})
-    s:ColorPicker({Name="  Lightning Color", Flag="LightningColor", Default=WHITE, Callback=function(c)
-        _G.ONI_LightningColor = c
-    end})
-
-    s:Toggle({Name="Body Trail", Flag="BodyGlow", Default=false, Callback=function(v)
-        if v then VFX.StartGlow() else VFX.StopGlow() end
-    end})
-    s:ColorPicker({Name="  Trail Color", Flag="BodyGlowColor", Default=WHITE, Callback=function(c)
-        _G.ONI_BodyGlowColor = c
-        VFX.SetGlowColor(c)
-    end})
-
-    -- ── 반딧불이 ─────────────────────────────────────────────────
-    local sFF = createSection(page, "Fireflies", 0.48)
-    sFF:Toggle({Name="Fireflies", Flag="Firefly", Default=false, Callback=function(v)
-        if v then VFX.StartFireflies() else VFX.StopFireflies() end
-    end})
-    sFF:ColorPicker({Name="  Color", Flag="FireflyColor", Default=WHITE, Callback=function(c)
-        _G.ONI_FireflyColor = c
-        VFX.SetFireflyColor(c)
-    end})
-    sFF:Slider({Name="  Radius", Min=3, Max=30, Default=6, Step=1, Callback=function(v)
-        VFX.ffRadius = v
-    end})
-
-    -- ── 날씨 ─────────────────────────────────────────────────────
-    local sWeather = createSection(page, "Weather", 0.48)
-    sWeather:Toggle({Name="Snow", Flag="Snow", Default=false, Callback=function(v)
-        if v then VFX.StartSnow() else VFX.StopSnow() end
-    end})
-    sWeather:ColorPicker({Name="  Snow Color", Default=Color3.new(1,1,1), Callback=function(c)
-        VFX.SetSnowColor(c)
-    end})
-    sWeather:Slider({Name="  Snow Amount", Min=10, Max=300, Default=80, Step=10, Callback=function(v)
-        _G.ONI_SnowRate = v
-        VFX.SetSnowRate(v)
-    end})
-
-
-    -- ── 안개 ─────────────────────────────────────────────────────
-    local sFog = createSection(page, "Fog & Blur", 0.48)
-    local fogEnabled = false
-    sFog:Toggle({Name="Fog", Default=false, Callback=function(v)
-        fogEnabled = v
-        if v then VFX.StartFog(_G.ONI_FogDensity or 0.4) else VFX.StopFog() end
-    end})
-    sFog:ColorPicker({Name="  Fog Color", Default=Color3.fromRGB(199,199,199), Callback=function(c)
-        VFX.SetFogColor(c)
-    end})
-    sFog:Slider({Name="  Fog Density", Min=0, Max=10, Default=4, Step=1, Callback=function(v)
-        local d = v * 0.1  -- 0.0 ~ 1.0
-        _G.ONI_FogDensity = d
-        if fogEnabled then VFX.SetFogDensity(d) end
-    end})
-
-    -- ── 블러 ─────────────────────────────────────────────────────
-    local blurEnabled = false
-    sFog:Toggle({Name="Blur", Default=false, Callback=function(v)
-        blurEnabled = v
-        if v then VFX.StartBlur(_G.ONI_BlurSize or 10) else VFX.StopBlur() end
-    end})
-    sFog:Slider({Name="  Blur Size", Min=0, Max=100, Default=0, Step=1, Callback=function(v)
-        _G.ONI_BlurSize = v
-        if blurEnabled then VFX.SetBlurSize(v) end
-    end})
-
-    sFog:Slider({Name="FOV (View)", Min=10, Max=120, Default=70, Step=1, Callback=function(v)
-        _G.ONI_FOV = v
-        VFX.SetFOV(v)
-    end})
-
+local function snapBackup()
+    if Shader.backup then return end
+    Shader.backup = {
+        ClockTime = Lighting.ClockTime,
+        Brightness = Lighting.Brightness,
+        Ambient = Lighting.Ambient,
+        OutdoorAmbient = Lighting.OutdoorAmbient,
+        ColorShift_Top = Lighting.ColorShift_Top,
+        ColorShift_Bottom = Lighting.ColorShift_Bottom,
+        EnvironmentDiffuseScale = Lighting.EnvironmentDiffuseScale,
+        EnvironmentSpecularScale = Lighting.EnvironmentSpecularScale,
+        ExposureCompensation = Lighting.ExposureCompensation,
+        GeographicLatitude = Lighting.GeographicLatitude,
+        FogStart = Lighting.FogStart,
+        FogEnd = Lighting.FogEnd,
+        FogColor = Lighting.FogColor,
+        GlobalShadows = Lighting.GlobalShadows,
+        ShadowSoftness = Lighting.ShadowSoftness,
+    }
 end
 
--- ============================================================
---  AURA
--- ============================================================
-do
-    local page = tabAura.page
-    local s = createSection(page, "Angel Aura", 0.48)
-    local sFx = createSection(page, "Character FX", 0.48)
-    local auraOn = false
-
-    sFx:Toggle({Name="Petals", Flag="Petals", Default=false, Callback=function(v)
-        if v then VFX.StartPetals() else VFX.StopPetals() end
-    end})
-    sFx:ColorPicker({Name="  Petal Color", Flag="PetalColor", Default=Color3.fromRGB(255,180,200), Callback=function(c)
-        VFX.SetPetalColor(c)
-    end})
-    sFx:Toggle({Name="Stardust", Flag="Stardust", Default=false, Callback=function(v)
-        if v then VFX.StartStardust() else VFX.StopStardust() end
-    end})
-    sFx:ColorPicker({Name="  Stardust Color", Flag="StardustColor", Default=Color3.fromRGB(255,240,180), Callback=function(c)
-        VFX.SetStardustColor(c)
-    end})
-
-    s:Toggle({Name="Enable Aura", Flag="AuraEnabled", Default=false, Callback=function(v)
-        auraOn = v
-        if v then
-            AuraEngine.AutoLoad(TREE)
-            task.wait(0.4)
-            if not Theme.AuraRainbow then
-                AuraEngine.SetColor(_G.ONI_AuraColor or WHITE)
-            end
-        else
-            Theme.AuraRainbow = false
-            AuraEngine.Unload()
+local function ensureFX()
+    local function getOrMake(className, props)
+        local name = "OnisenseShader_" .. className
+        local existing = Lighting:FindFirstChild(name)
+        if existing then return existing end
+        local inst = Instance.new(className)
+        inst.Name = name
+        if props then
+            for k,v in pairs(props) do pcall(function() inst[k] = v end) end
         end
-    end})
-
-    s:ColorPicker({Name="Aura Color", Flag="AuraColor", Default=WHITE, Callback=function(c)
-        Theme.AuraRainbow = false
-        _G.ONI_AuraColor = c
-        -- always try apply (works if aura loaded)
-        pcall(function() AuraEngine.SetColor(c) end)
-    end})
-
-    s:Toggle({Name="Aura Rainbow", Flag="AuraRainbow", Default=false, Callback=function(v)
-        Theme.AuraRainbow = v
-        if not v and auraOn then
-            AuraEngine.SetColor(_G.ONI_AuraColor or WHITE)
-        end
-    end})
-
-    s:Button({Name="Reload Aura", Callback=function()
-        if auraOn then
-            AuraEngine.Unload()
-            task.wait(0.2)
-            AuraEngine.AutoLoad(TREE)
-            task.wait(0.4)
-            if not Theme.AuraRainbow then
-                AuraEngine.SetColor(_G.ONI_AuraColor or WHITE)
-            end
-        end
-    end})
+        inst.Parent = Lighting
+        table.insert(Shader.objs, inst)
+        return inst
+    end
+    Shader.cc = getOrMake("ColorCorrectionEffect", {Brightness=0, Contrast=0.1, Saturation=0.1})
+    Shader.bloom = getOrMake("BloomEffect", {Intensity=0.4, Size=24, Threshold=1.5})
+    Shader.blur = getOrMake("BlurEffect", {Size=0})
+    Shader.dof = getOrMake("DepthOfFieldEffect", {
+        FarIntensity=0.15, FocusDistance=50, InFocusRadius=30, NearIntensity=0.1, Enabled=false
+    })
+    Shader.rays = getOrMake("SunRaysEffect", {Intensity=0.08, Spread=0.6, Enabled=true})
+    Shader.atm = getOrMake("Atmosphere", {Density=0.25, Offset=0.1, Glare=0.2, Haze=1})
 end
 
--- ============================================================
---  Theme apply helper
--- ============================================================
-local function ApplyUITheme()
+-- presets inspired by pshade time-of-day looks (local values, no remote)
+local PRESETS = {
+    default = {
+        ClockTime=14, Brightness=2, Ambient=Color3.fromRGB(70,70,80),
+        OutdoorAmbient=Color3.fromRGB(128,128,140), Exposure=0,
+        CC={B=0, C=0.08, S=0.05, T=Color3.fromRGB(255,255,255)},
+        Bloom={I=0.35, Sz=20, Th=1.6}, Blur=0, Atm={D=0.2, H=0.8, G=0.15},
+        Rays={I=0.06, Sp=0.55}, DOF=false,
+    },
+    morning = {
+        ClockTime=7.5, Brightness=2.2, Ambient=Color3.fromRGB(160,130,110),
+        OutdoorAmbient=Color3.fromRGB(200,170,140), Exposure=0.15,
+        CC={B=0.05, C=0.12, S=0.15, T=Color3.fromRGB(255,230,200)},
+        Bloom={I=0.55, Sz=28, Th=1.2}, Blur=1, Atm={D=0.28, H=1.5, G=0.4},
+        Rays={I=0.12, Sp=0.7}, DOF=false,
+    },
+    midday = {
+        ClockTime=12, Brightness=2.6, Ambient=Color3.fromRGB(140,140,150),
+        OutdoorAmbient=Color3.fromRGB(180,180,190), Exposure=0.05,
+        CC={B=0.02, C=0.1, S=0.08, T=Color3.fromRGB(255,255,245)},
+        Bloom={I=0.45, Sz=22, Th=1.4}, Blur=0, Atm={D=0.15, H=0.5, G=0.1},
+        Rays={I=0.1, Sp=0.5}, DOF=false,
+    },
+    afternoon = {
+        ClockTime=16.5, Brightness=2.1, Ambient=Color3.fromRGB(150,120,100),
+        OutdoorAmbient=Color3.fromRGB(190,150,120), Exposure=0.1,
+        CC={B=0.04, C=0.14, S=0.12, T=Color3.fromRGB(255,210,170)},
+        Bloom={I=0.6, Sz=30, Th=1.1}, Blur=1, Atm={D=0.22, H=1.8, G=0.5},
+        Rays={I=0.14, Sp=0.75}, DOF=false,
+    },
+    evening = {
+        ClockTime=18.5, Brightness=1.4, Ambient=Color3.fromRGB(90,70,100),
+        OutdoorAmbient=Color3.fromRGB(120,90,110), Exposure=-0.1,
+        CC={B=-0.02, C=0.18, S=0.1, T=Color3.fromRGB(255,160,140)},
+        Bloom={I=0.7, Sz=34, Th=0.95}, Blur=2, Atm={D=0.3, H=2.2, G=0.6},
+        Rays={I=0.08, Sp=0.8}, DOF=true,
+    },
+    night = {
+        ClockTime=21, Brightness=0.8, Ambient=Color3.fromRGB(40,45,70),
+        OutdoorAmbient=Color3.fromRGB(50,55,90), Exposure=-0.25,
+        CC={B=-0.05, C=0.15, S=-0.05, T=Color3.fromRGB(180,190,255)},
+        Bloom={I=0.5, Sz=26, Th=1.0}, Blur=2, Atm={D=0.35, H=1.2, G=0.1},
+        Rays={I=0.02, Sp=0.4}, DOF=true,
+    },
+    midnight = {
+        ClockTime=0.5, Brightness=0.5, Ambient=Color3.fromRGB(25,28,45),
+        OutdoorAmbient=Color3.fromRGB(30,35,55), Exposure=-0.4,
+        CC={B=-0.08, C=0.2, S=-0.1, T=Color3.fromRGB(150,160,220)},
+        Bloom={I=0.4, Sz=24, Th=0.9}, Blur=3, Atm={D=0.4, H=1.5, G=0.05},
+        Rays={I=0.0, Sp=0.3}, DOF=true,
+    },
+    rainy = {
+        ClockTime=13, Brightness=1.2, Ambient=Color3.fromRGB(90,95,105),
+        OutdoorAmbient=Color3.fromRGB(110,115,125), Exposure=-0.15,
+        CC={B=-0.03, C=0.12, S=-0.15, T=Color3.fromRGB(200,210,220)},
+        Bloom={I=0.3, Sz=18, Th=1.8}, Blur=3, Atm={D=0.45, H=2.5, G=0.05},
+        Rays={I=0.0, Sp=0.3}, DOF=true,
+    },
+    cyber = {
+        ClockTime=22, Brightness=1.0, Ambient=Color3.fromRGB(30,20,50),
+        OutdoorAmbient=Color3.fromRGB(40,30,80), Exposure=-0.2,
+        CC={B=0.0, C=0.25, S=0.2, T=Color3.fromRGB(200,160,255)},
+        Bloom={I=0.85, Sz=40, Th=0.8}, Blur=2, Atm={D=0.32, H=2.0, G=0.3},
+        Rays={I=0.05, Sp=0.5}, DOF=true,
+    },
+}
+
+function Shader.ApplyPreset(name)
+    local p = PRESETS[name] or PRESETS.default
+    Shader.preset = name
+    if not Shader.enabled then return end
+    ensureFX()
+    snapBackup()
     pcall(function()
-        Main.BackgroundColor3 = Theme.BG
-        Sidebar.BackgroundColor3 = Theme.SIDE
-        Content.BackgroundColor3 = Theme.PANEL
-        AccentLine.BackgroundColor3 = Theme.Accent
-        WmName.TextColor3 = Theme.Accent
-        WatermarkFrame.BackgroundColor3 = Theme.BG
-
-        -- borders (UIStroke on Main)
-        for _, d in ipairs(Main:GetDescendants()) do
-            if d:IsA("UIStroke") then
-                d.Color = Theme.BORDER
-            end
-        end
-        for _, d in ipairs(WatermarkFrame:GetDescendants()) do
-            if d:IsA("UIStroke") then
-                d.Color = Theme.BORDER
-            end
-        end
-        -- stroke on Main itself
-        for _, d in ipairs(Main:GetChildren()) do
-            if d:IsA("UIStroke") then d.Color = Theme.BORDER end
-        end
-        for _, d in ipairs(ScreenGui:GetChildren()) do
-            if d:IsA("UIStroke") then d.Color = Theme.BORDER end
-        end
-
-        -- text colors in content
-        for _, d in ipairs(Content:GetDescendants()) do
-            if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then
-                if d.TextColor3 ~= Theme.Accent then
-                    -- leave accent-colored alone roughly; set body text
-                    if d.Font == Enum.Font.Gotham or d.Font == Enum.Font.GothamMedium or d.Font == Enum.Font.Code then
-                        if d.TextSize <= 13 then
-                            d.TextColor3 = Theme.TEXT
-                        end
-                    end
-                end
-            end
-        end
-
-        -- tab accent bars
-        for _, t in ipairs(TabButtons) do
-            if t.bar and t.bar.BackgroundTransparency < 1 then
-                t.bar.BackgroundColor3 = Theme.Accent
-            end
-        end
+        Lighting.ClockTime = p.ClockTime
+        Lighting.Brightness = p.Brightness
+        Lighting.Ambient = p.Ambient
+        Lighting.OutdoorAmbient = p.OutdoorAmbient
+        Lighting.ExposureCompensation = p.Exposure
+        Lighting.EnvironmentDiffuseScale = 0.6
+        Lighting.EnvironmentSpecularScale = 0.5
+        Lighting.GlobalShadows = true
     end)
+    if Shader.cc then
+        Shader.cc.Enabled = true
+        Shader.cc.Brightness = p.CC.B
+        Shader.cc.Contrast = p.CC.C
+        Shader.cc.Saturation = p.CC.S
+        Shader.cc.TintColor = p.CC.T
+    end
+    if Shader.bloom then
+        Shader.bloom.Enabled = true
+        Shader.bloom.Intensity = p.Bloom.I
+        Shader.bloom.Size = p.Bloom.Sz
+        Shader.bloom.Threshold = p.Bloom.Th
+    end
+    if Shader.blur then
+        Shader.blur.Enabled = p.Blur > 0
+        Shader.blur.Size = p.Blur
+    end
+    if Shader.atm then
+        Shader.atm.Density = p.Atm.D
+        Shader.atm.Haze = p.Atm.H
+        Shader.atm.Glare = p.Atm.G
+    end
+    if Shader.rays then
+        Shader.rays.Enabled = p.Rays.I > 0
+        Shader.rays.Intensity = p.Rays.I
+        Shader.rays.Spread = p.Rays.Sp
+    end
+    if Shader.dof then
+        Shader.dof.Enabled = p.DOF == true
+    end
 end
 
--- ============================================================
---  SETTINGS
--- ============================================================
-do
-    local page = tabSettings.page
-    local s = createSection(page, "Interface", 0.48)
-    local s2 = createSection(page, "UI Colors", 0.48)
-    local s3 = createSection(page, "Config", 0.48)
-    local s4 = createSection(page, "Misc", 0.48)
-
-    local MenuKey = Enum.KeyCode.RightControl
-    s:Keybind({Name="Menu Key", Default=Enum.KeyCode.RightControl, Callback=function(k) MenuKey = k end})
-
-    s:Toggle({Name="UI Rainbow", Flag="UIRainbow", Default=false, Callback=function(v)
-        Theme.UIRainbow = v
-        if not v then
-            Theme.Accent = _G.ONI_UIAccent or WHITE
-            ApplyUITheme()
-        end
-    end})
-
-    s2:ColorPicker({Name="Accent", Flag="UIAccent", Default=WHITE, Callback=function(c)
-        Theme.UIRainbow = false
-        Theme.Accent = c
-        _G.ONI_UIAccent = c
-        ApplyUITheme()
-    end})
-
-    s2:ColorPicker({Name="Background", Flag="UIBG", Default=Color3.fromRGB(10,10,10), Callback=function(c)
-        Theme.BG = c
-        _G.ONI_UIBG = c
-        ApplyUITheme()
-    end})
-
-    s2:ColorPicker({Name="Panel", Flag="UIPanel", Default=Color3.fromRGB(14,14,14), Callback=function(c)
-        Theme.PANEL = c
-        _G.ONI_UIPanel = c
-        ApplyUITheme()
-    end})
-
-    s2:ColorPicker({Name="Sidebar", Flag="UISidebar", Default=Color3.fromRGB(12,12,12), Callback=function(c)
-        Theme.SIDE = c
-        _G.ONI_UISidebar = c
-        ApplyUITheme()
-    end})
-
-    s2:ColorPicker({Name="Border", Flag="UIBorder", Default=Color3.fromRGB(28,28,28), Callback=function(c)
-        Theme.BORDER = c
-        _G.ONI_UIBorder = c
-        ApplyUITheme()
-    end})
-
-    s2:ColorPicker({Name="Text", Flag="UIText", Default=Color3.fromRGB(200,200,200), Callback=function(c)
-        Theme.TEXT = c
-        _G.ONI_UIText = c
-        ApplyUITheme()
-    end})
-
-    -- Config save / load
-    local function colorToStr(c)
-        if not c then return "255,255,255" end
-        return string.format("%d,%d,%d", math.floor(c.R*255+0.5), math.floor(c.G*255+0.5), math.floor(c.B*255+0.5))
-    end
-    local function strToColor(s)
-        local r,g,b = tostring(s):match("(%d+),(%d+),(%d+)")
-        if r then return Color3.fromRGB(tonumber(r), tonumber(g), tonumber(b)) end
-        return WHITE
-    end
-
-    s3:Button({Name="Save Config", Callback=function()
-        local lines = {}
-        for k, v in pairs(_G) do
-            if type(k) == "string" and k:sub(1, 4) == "ONI_" then
-                local t = typeof(v)
-                if t == "boolean" then
-                    table.insert(lines, k .. "=bool:" .. tostring(v))
-                elseif t == "number" then
-                    table.insert(lines, k .. "=num:" .. tostring(v))
-                elseif t == "string" then
-                    table.insert(lines, k .. "=str:" .. v)
-                elseif t == "Color3" then
-                    table.insert(lines, k .. "=col:" .. colorToStr(v))
-                end
-            end
-        end
-        -- also theme
-        table.insert(lines, "THEME_Accent=col:" .. colorToStr(Theme.Accent))
-        table.insert(lines, "THEME_BG=col:" .. colorToStr(Theme.BG))
-        table.insert(lines, "THEME_PANEL=col:" .. colorToStr(Theme.PANEL))
-        table.insert(lines, "THEME_SIDE=col:" .. colorToStr(Theme.SIDE))
-        table.insert(lines, "THEME_BORDER=col:" .. colorToStr(Theme.BORDER))
-        table.insert(lines, "THEME_TEXT=col:" .. colorToStr(Theme.TEXT))
-
-        local ok, err = pcall(function()
-            if isfolder and not isfolder("onisense") then makefolder("onisense") end
-            writefile("onisense/config.txt", table.concat(lines, "\n"))
-        end)
-        if ok then
-            print("[Onisense] Config saved")
-        else
-            warn("[Onisense] Save failed: " .. tostring(err))
-        end
-    end})
-
-    s3:Button({Name="Load Config", Callback=function()
-        local ok, raw = pcall(function()
-            return readfile("onisense/config.txt")
-        end)
-        if not ok or not raw then
-            warn("[Onisense] No config found")
-            return
-        end
-        for line in tostring(raw):gmatch("[^\r\n]+") do
-            local key, typ, val = line:match("^([%w_]+)=(%w+):(.+)$")
-            if key and typ and val then
-                local value
-                if typ == "bool" then value = (val == "true")
-                elseif typ == "num" then value = tonumber(val)
-                elseif typ == "str" then value = val
-                elseif typ == "col" then value = strToColor(val)
-                end
-                if key:sub(1, 6) == "THEME_" then
-                    local name = key:sub(7)
-                    if name == "Accent" then Theme.Accent = value; _G.ONI_UIAccent = value
-                    elseif name == "BG" then Theme.BG = value; _G.ONI_UIBG = value
-                    elseif name == "PANEL" then Theme.PANEL = value; _G.ONI_UIPanel = value
-                    elseif name == "SIDE" then Theme.SIDE = value; _G.ONI_UISidebar = value
-                    elseif name == "BORDER" then Theme.BORDER = value; _G.ONI_UIBorder = value
-                    elseif name == "TEXT" then Theme.TEXT = value; _G.ONI_UIText = value
-                    end
-                elseif key:sub(1, 4) == "ONI_" then
-                    _G[key] = value
-                end
-            end
-        end
-        ApplyUITheme()
-        if state.loaded and _G.ONI_AuraColor then
-            pcall(function() AuraEngine.SetColor(_G.ONI_AuraColor) end)
-        end
-        print("[Onisense] Config loaded")
-    end})
-
-    s3:Button({Name="Reset Colors", Callback=function()
-        Theme.Accent = WHITE
-        Theme.BG = Color3.fromRGB(10,10,10)
-        Theme.PANEL = Color3.fromRGB(14,14,14)
-        Theme.SIDE = Color3.fromRGB(12,12,12)
-        Theme.BORDER = Color3.fromRGB(28,28,28)
-        Theme.TEXT = Color3.fromRGB(200,200,200)
-        Theme.UIRainbow = false
-        ApplyUITheme()
-    end})
-
-    -- ── FPS 부스터 / 해상도 ──────────────────────────────────────
-    local s5 = createSection(page, "Performance", 0.48)
-    s5:Toggle({Name="FPS Booster", Default=false, Callback=function(v)
-        if v then VFX.FPSBoostOn() else VFX.FPSBoostOff() end
-    end})
-    s5:Label({Text="Graphics Quality (낮을수록 FPS↑)"})
-    s5:Slider({Name="Quality Level", Min=1, Max=21, Default=21, Step=1, Callback=function(v)
-        pcall(function()
-            local ugs = UserSettings():GetService("UserGameSettings")
-            ugs.SavedQualityLevel = Enum.SavedQualitySetting.QualityLevel
-            ugs.GraphicsQualityLevel = v
-        end)
-    end})
-
-    local unloadArmed = false
-    local unloadBtn = s4:Button({Name="Unload", Callback=function()
-        if not unloadArmed then
-            unloadArmed = true
-            if unloadBtn then
-                unloadBtn.Text = "Click again to Unload"
-                unloadBtn.BackgroundColor3 = Color3.fromRGB(90, 30, 30)
-            end
-            task.delay(3, function()
-                if unloadArmed then
-                    unloadArmed = false
-                    if unloadBtn and unloadBtn.Parent then
-                        unloadBtn.Text = "Unload"
-                        unloadBtn.BackgroundColor3 = Color3.fromRGB(28,28,28)
-                    end
-                end
-            end)
-            return
-        end
-        unloadArmed = false
-
-        -- force stop every feature
-        pcall(function() if ESP and ESP.Disable then ESP.Disable() end end)
-        pcall(function() AuraEngine.Unload() end)
-        pcall(function() VFX.StopTrail() end)
-        pcall(function() VFX.StopButterflies() end)
-        pcall(function() VFX.StopLightning() end)
-        pcall(function() VFX.StopGlow() end)
-        pcall(function() VFX.StopFireflies() end)
-        pcall(function() VFX.StopSnow() end)
-        pcall(function() VFX.StopRain() end)
-        pcall(function() VFX.StopFog() end)
-        pcall(function() VFX.StopBlur() end)
-        pcall(function() VFX.StopAurora() end)
-        pcall(function() VFX.StopPetals() end)
-        pcall(function() VFX.StopStardust() end)
-        pcall(function() if AvatarStudio and AvatarStudio.Shutdown then AvatarStudio.Shutdown() end end)
-        pcall(function() if _G.OnisenseAvatarUnload then _G.OnisenseAvatarUnload() end end)
-        pcall(function() if VFX.FPSBoostOff then VFX.FPSBoostOff() end end)
-        pcall(function() if VFX.RestoreFOV then VFX.RestoreFOV() end end)
-        pcall(function() if VFX.StopFog then VFX.StopFog() end end)
-        pcall(function() if VFX.StopBlur then VFX.StopBlur() end end)
-        pcall(function()
-            if _G.OnisenseAuraUnload then _G.OnisenseAuraUnload() end
-        end)
-
-        -- disconnect all connections
-        for _, c in pairs(_G.OnisenseConn or {}) do
-            pcall(function()
-                if typeof(c) == "RBXScriptConnection" then
-                    c:Disconnect()
-                elseif type(c) == "table" and c.Disconnect then
-                    c:Disconnect()
-                end
-            end)
-        end
-        _G.OnisenseConn = {}
-
-        -- destroy all GUI / VFX folders
-        pcall(function() ScreenGui:Destroy() end)
-        pcall(function()
-            local parent = (gethui and gethui()) or game:GetService("CoreGui")
-            local eg = parent:FindFirstChild("OnisenseESP")
-            if eg then eg:Destroy() end
-        end)
-        pcall(function()
-            local f = workspace:FindFirstChild("OnisenseVFX")
-            if f then f:Destroy() end
-        end)
-        pcall(function()
-            local cam = workspace.CurrentCamera
-            if cam then
-                local rf = cam:FindFirstChild("OnisenseRain")
-                if rf then rf:Destroy() end
-            end
-        end)
-
-        _G.OnisenseLoaded = nil
-        _G.OnisenseGui = nil
-        _G.OnisenseAuraUnload = nil
-        print("[Onisense] Fully unloaded")
-    end})
-
-    UserInputService.InputBegan:Connect(function(inp, gpe)
-        if gpe then return end
-        if inp.KeyCode == MenuKey then
-            Main.Visible = not Main.Visible
-        end
-    end)
+function Shader.Enable()
+    if Shader.enabled then return end
+    Shader.enabled = true
+    snapBackup()
+    ensureFX()
+    Shader.ApplyPreset(Shader.preset or "default")
+    print("[Onisense] Shader ON (" .. tostring(Shader.preset) .. ")")
 end
 
+function Shader.Disable()
+    if not Shader.enabled and not Shader.backup then
+        -- still cleanup objects if any
+    end
+    Shader.enabled = false
+    -- restore lighting
+    if Shader.backup then
+        local b = Shader.backup
+        pcall(function()
+            Lighting.ClockTime = b.ClockTime
+            Lighting.Brightness = b.Brightness
+            Lighting.Ambient = b.Ambient
+            Lighting.OutdoorAmbient = b.OutdoorAmbient
+            Lighting.ColorShift_Top = b.ColorShift_Top
+            Lighting.ColorShift_Bottom = b.ColorShift_Bottom
+            Lighting.EnvironmentDiffuseScale = b.EnvironmentDiffuseScale
+            Lighting.EnvironmentSpecularScale = b.EnvironmentSpecularScale
+            Lighting.ExposureCompensation = b.ExposureCompensation
+            Lighting.GeographicLatitude = b.GeographicLatitude
+            Lighting.FogStart = b.FogStart
+            Lighting.FogEnd = b.FogEnd
+            Lighting.FogColor = b.FogColor
+            Lighting.GlobalShadows = b.GlobalShadows
+            Lighting.ShadowSoftness = b.ShadowSoftness
+        end)
+        Shader.backup = nil
+    end
+    for _, o in ipairs(Shader.objs) do
+        pcall(function() o:Destroy() end)
+    end
+    Shader.objs = {}
+    Shader.cc, Shader.bloom, Shader.blur, Shader.dof, Shader.rays, Shader.atm = nil,nil,nil,nil,nil,nil
+    -- remove any leftover
+    for _, ch in ipairs(Lighting:GetChildren()) do
+        if type(ch.Name)=="string" and ch.Name:sub(1,15)=="OnisenseShader_" then
+            pcall(function() ch:Destroy() end)
+        end
+    end
+    print("[Onisense] Shader OFF (restored)")
+end
+
+function Shader.SetBloom(v)
+    if Shader.bloom then Shader.bloom.Intensity = v end
+end
+function Shader.SetBlur(v)
+    if Shader.blur then
+        Shader.blur.Size = v
+        Shader.blur.Enabled = v > 0
+    end
+end
+function Shader.SetSaturation(v)
+    if Shader.cc then Shader.cc.Saturation = v end
+end
+function Shader.SetContrast(v)
+    if Shader.cc then Shader.cc.Contrast = v end
+end
+function Shader.SetAtmDensity(v)
+    if Shader.atm then Shader.atm.Density = v end
+end
 
 -- ============================================================
 --  AVATAR STUDIO (local only, no separate UI)
@@ -4116,13 +3902,61 @@ do
     _G.OnisenseAvatarUnload = AvatarStudio.Shutdown
 end
 
--- Avatar tab UI
+-- ============================================================
+--  VISUAL
+-- ============================================================
 do
-    local page = tabAvatar.page
-    local s = createSection(page, "Local Avatar", 0.95)
-    s:Label({Text = "Only you can see this. Username required."})
+    local page = tabVisuals.page
 
-    local input = new("TextBox", {
+    -- Trail / body FX
+    local s = createSection(page, "Trail & FX", 0.48)
+    s:Toggle({Name="Trail", Flag="Trail", Default=false, Callback=function(v)
+        if v then VFX.StartTrail() else VFX.StopTrail() end
+    end})
+    s:ColorPicker({Name="  Trail Color", Flag="TrailColor", Default=WHITE, Callback=function(c)
+        _G.ONI_TrailColor = c
+        VFX.SetTrailColor(c)
+    end})
+    s:Toggle({Name="Butterflies", Flag="Butterfly", Default=false, Callback=function(v)
+        if v then VFX.StartButterflies() else VFX.StopButterflies() end
+    end})
+    s:ColorPicker({Name="  Butterfly Color", Flag="ButterflyColor", Default=WHITE, Callback=function(c)
+        _G.ONI_ButterflyColor = c
+        VFX.SetButterflyColor(c)
+    end})
+    s:Slider({Name="  Butterfly Radius", Min=2, Max=25, Default=5, Step=1, Callback=function(v)
+        VFX.bfRadius = v
+    end})
+    s:Toggle({Name="Lightning", Flag="Lightning", Default=false, Callback=function(v)
+        if v then VFX.StartLightning() else VFX.StopLightning() end
+    end})
+    s:ColorPicker({Name="  Lightning Color", Flag="LightningColor", Default=WHITE, Callback=function(c)
+        _G.ONI_LightningColor = c
+    end})
+    s:Toggle({Name="Body Trail", Flag="BodyGlow", Default=false, Callback=function(v)
+        if v then VFX.StartGlow() else VFX.StopGlow() end
+    end})
+    s:ColorPicker({Name="  Body Trail Color", Flag="BodyGlowColor", Default=WHITE, Callback=function(c)
+        _G.ONI_BodyGlowColor = c
+        VFX.SetGlowColor(c)
+    end})
+
+    local sFF = createSection(page, "Fireflies", 0.48)
+    sFF:Toggle({Name="Fireflies", Flag="Firefly", Default=false, Callback=function(v)
+        if v then VFX.StartFireflies() else VFX.StopFireflies() end
+    end})
+    sFF:ColorPicker({Name="  Color", Flag="FireflyColor", Default=WHITE, Callback=function(c)
+        _G.ONI_FireflyColor = c
+        VFX.SetFireflyColor(c)
+    end})
+    sFF:Slider({Name="  Radius", Min=3, Max=30, Default=6, Step=1, Callback=function(v)
+        VFX.ffRadius = v
+    end})
+
+    -- Avatar at bottom of Visual
+    local sAv = createSection(page, "Local Avatar", 0.95)
+    sAv:Label({Text="Only you can see this. Enter Roblox username."})
+    local avInput = new("TextBox", {
         Size = UDim2.new(1, 0, 0, 28),
         BackgroundColor3 = Color3.fromRGB(22, 22, 22),
         BorderSizePixel = 0,
@@ -4133,11 +3967,10 @@ do
         TextColor3 = Theme.TEXT,
         ClearTextOnFocus = false,
         TextXAlignment = Enum.TextXAlignment.Left,
-    }, s.body)
-    corner(0, input)
-    stroke(1, Color3.fromRGB(40,40,40), input)
-
-    local statusLbl = new("TextLabel", {
+    }, sAv.body)
+    corner(0, avInput)
+    stroke(1, Color3.fromRGB(40,40,40), avInput)
+    local avStatus = new("TextLabel", {
         Size = UDim2.new(1, 0, 0, 18),
         BackgroundTransparency = 1,
         Text = "Ready",
@@ -4145,20 +3978,494 @@ do
         TextSize = 11,
         TextColor3 = Theme.TEXTSUB,
         TextXAlignment = Enum.TextXAlignment.Left,
-    }, s.body)
-
-    AvatarStudio.SetStatusCallback(function(msg, failed)
-        statusLbl.Text = tostring(msg)
-        statusLbl.TextColor3 = failed and Color3.fromRGB(255, 120, 120) or Theme.TEXTSUB
-    end)
-
-    s:Button({Name = "Apply Avatar", Callback = function()
-        AvatarStudio.Apply(input.Text)
+    }, sAv.body)
+    if AvatarStudio and AvatarStudio.SetStatusCallback then
+        AvatarStudio.SetStatusCallback(function(msg, failed)
+            avStatus.Text = tostring(msg)
+            avStatus.TextColor3 = failed and Color3.fromRGB(255, 120, 120) or Theme.TEXTSUB
+        end)
+    end
+    sAv:Button({Name="Apply Avatar", Callback=function()
+        if AvatarStudio then AvatarStudio.Apply(avInput.Text) end
     end})
-    s:Button({Name = "Reset Avatar", Callback = function()
-        AvatarStudio.Reset()
+    sAv:Button({Name="Reset Avatar", Callback=function()
+        if AvatarStudio then AvatarStudio.Reset() end
     end})
 end
+
+-- ============================================================
+--  AURA
+-- ============================================================
+do
+    local page = tabAura.page
+    local s = createSection(page, "Angel Aura", 0.48)
+    local sFx = createSection(page, "Character FX", 0.48)
+    local auraOn = false
+
+    sFx:Toggle({Name="Petals", Flag="Petals", Default=false, Callback=function(v)
+        if v then VFX.StartPetals() else VFX.StopPetals() end
+    end})
+    sFx:ColorPicker({Name="  Petal Color", Flag="PetalColor", Default=Color3.fromRGB(255,180,200), Callback=function(c)
+        VFX.SetPetalColor(c)
+    end})
+    sFx:Toggle({Name="Stardust", Flag="Stardust", Default=false, Callback=function(v)
+        if v then VFX.StartStardust() else VFX.StopStardust() end
+    end})
+    sFx:ColorPicker({Name="  Stardust Color", Flag="StardustColor", Default=Color3.fromRGB(255,240,180), Callback=function(c)
+        VFX.SetStardustColor(c)
+    end})
+
+    s:Toggle({Name="Enable Aura", Flag="AuraEnabled", Default=false, Callback=function(v)
+        auraOn = v
+        if v then
+            AuraEngine.AutoLoad(TREE)
+            task.wait(0.4)
+            if not Theme.AuraRainbow then
+                AuraEngine.SetColor(_G.ONI_AuraColor or WHITE)
+            end
+        else
+            Theme.AuraRainbow = false
+            AuraEngine.Unload()
+        end
+    end})
+
+    s:ColorPicker({Name="Aura Color", Flag="AuraColor", Default=WHITE, Callback=function(c)
+        Theme.AuraRainbow = false
+        _G.ONI_AuraColor = c
+        -- always try apply (works if aura loaded)
+        pcall(function() AuraEngine.SetColor(c) end)
+    end})
+
+    s:Toggle({Name="Aura Rainbow", Flag="AuraRainbow", Default=false, Callback=function(v)
+        Theme.AuraRainbow = v
+        if not v and auraOn then
+            AuraEngine.SetColor(_G.ONI_AuraColor or WHITE)
+        end
+    end})
+
+    s:Button({Name="Reload Aura", Callback=function()
+        if auraOn then
+            AuraEngine.Unload()
+            task.wait(0.2)
+            AuraEngine.AutoLoad(TREE)
+            task.wait(0.4)
+            if not Theme.AuraRainbow then
+                AuraEngine.SetColor(_G.ONI_AuraColor or WHITE)
+            end
+        end
+    end})
+end
+
+-- ============================================================
+--  Theme apply helper
+-- ============================================================
+local function ApplyUITheme()
+    pcall(function()
+        Main.BackgroundColor3 = Theme.BG
+        Sidebar.BackgroundColor3 = Theme.SIDE
+        Content.BackgroundColor3 = Theme.PANEL
+        AccentLine.BackgroundColor3 = Theme.Accent
+        WmName.TextColor3 = Theme.Accent
+        WatermarkFrame.BackgroundColor3 = Theme.BG
+
+        -- borders (UIStroke on Main)
+        for _, d in ipairs(Main:GetDescendants()) do
+            if d:IsA("UIStroke") then
+                d.Color = Theme.BORDER
+            end
+        end
+        for _, d in ipairs(WatermarkFrame:GetDescendants()) do
+            if d:IsA("UIStroke") then
+                d.Color = Theme.BORDER
+            end
+        end
+        -- stroke on Main itself
+        for _, d in ipairs(Main:GetChildren()) do
+            if d:IsA("UIStroke") then d.Color = Theme.BORDER end
+        end
+        for _, d in ipairs(ScreenGui:GetChildren()) do
+            if d:IsA("UIStroke") then d.Color = Theme.BORDER end
+        end
+
+        -- text colors in content
+        for _, d in ipairs(Content:GetDescendants()) do
+            if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then
+                if d.TextColor3 ~= Theme.Accent then
+                    -- leave accent-colored alone roughly; set body text
+                    if d.Font == Enum.Font.Gotham or d.Font == Enum.Font.GothamMedium or d.Font == Enum.Font.Code then
+                        if d.TextSize <= 13 then
+                            d.TextColor3 = Theme.TEXT
+                        end
+                    end
+                end
+            end
+        end
+
+        -- tab accent bars
+        for _, t in ipairs(TabButtons) do
+            if t.bar and t.bar.BackgroundTransparency < 1 then
+                t.bar.BackgroundColor3 = Theme.Accent
+            end
+        end
+    end)
+end
+
+
+-- ============================================================
+--  WORLD (shaders, weather, camera)
+-- ============================================================
+do
+    local page = tabWorld.page
+
+    local sSh = createSection(page, "Shaders", 0.48)
+    local shaderOn = false
+    sSh:Toggle({Name="Enable Shader", Flag="Shader", Default=false, Callback=function(v)
+        shaderOn = v
+        if v then Shader.Enable() else Shader.Disable() end
+    end})
+    sSh:Label({Text="Presets"})
+    local function presetBtn(name, key)
+        sSh:Button({Name=name, Callback=function()
+            Shader.preset = key
+            if shaderOn then Shader.ApplyPreset(key) end
+        end})
+    end
+    presetBtn("Default", "default")
+    presetBtn("Morning", "morning")
+    presetBtn("Midday", "midday")
+    presetBtn("Afternoon", "afternoon")
+    presetBtn("Evening", "evening")
+    presetBtn("Night", "night")
+    presetBtn("Midnight", "midnight")
+    presetBtn("Rainy", "rainy")
+    presetBtn("Cyber", "cyber")
+
+    local sAdj = createSection(page, "Shader Adjust", 0.48)
+    sAdj:Slider({Name="Bloom", Min=0, Max=100, Default=35, Step=1, Callback=function(v)
+        Shader.SetBloom(v / 100)
+    end})
+    sAdj:Slider({Name="Blur", Min=0, Max=40, Default=0, Step=1, Callback=function(v)
+        Shader.SetBlur(v)
+    end})
+    sAdj:Slider({Name="Saturation", Min=-50, Max=50, Default=5, Step=1, Callback=function(v)
+        Shader.SetSaturation(v / 100)
+    end})
+    sAdj:Slider({Name="Contrast", Min=-50, Max=50, Default=8, Step=1, Callback=function(v)
+        Shader.SetContrast(v / 100)
+    end})
+    sAdj:Slider({Name="Atmosphere", Min=0, Max=100, Default=20, Step=1, Callback=function(v)
+        Shader.SetAtmDensity(v / 100)
+    end})
+
+    local sWeather = createSection(page, "Weather", 0.48)
+    sWeather:Toggle({Name="Snow", Flag="Snow", Default=false, Callback=function(v)
+        if v then VFX.StartSnow() else VFX.StopSnow() end
+    end})
+    sWeather:ColorPicker({Name="  Snow Color", Default=Color3.new(1,1,1), Callback=function(c)
+        VFX.SetSnowColor(c)
+    end})
+    sWeather:Slider({Name="  Snow Amount", Min=10, Max=300, Default=80, Step=10, Callback=function(v)
+        _G.ONI_SnowRate = v
+        VFX.SetSnowRate(v)
+    end})
+
+    local sFog = createSection(page, "Fog & Blur", 0.48)
+    local fogEnabled = false
+    sFog:Toggle({Name="Fog", Default=false, Callback=function(v)
+        fogEnabled = v
+        if v then VFX.StartFog(_G.ONI_FogDensity or 0.4) else VFX.StopFog() end
+    end})
+    sFog:ColorPicker({Name="  Fog Color", Default=Color3.fromRGB(199,199,199), Callback=function(c)
+        VFX.SetFogColor(c)
+    end})
+    sFog:Slider({Name="  Fog Density", Min=0, Max=10, Default=4, Step=1, Callback=function(v)
+        local d = v * 0.1
+        _G.ONI_FogDensity = d
+        if fogEnabled then VFX.SetFogDensity(d) end
+    end})
+    local blurEnabled = false
+    sFog:Toggle({Name="Blur", Default=false, Callback=function(v)
+        blurEnabled = v
+        if v then VFX.StartBlur(_G.ONI_BlurSize or 0) else VFX.StopBlur() end
+    end})
+    sFog:Slider({Name="  Blur Size", Min=0, Max=100, Default=0, Step=1, Callback=function(v)
+        _G.ONI_BlurSize = v
+        if blurEnabled then VFX.SetBlurSize(v) end
+    end})
+
+    local sCam = createSection(page, "Camera", 0.48)
+    sCam:Slider({Name="FOV (View)", Min=10, Max=120, Default=70, Step=1, Callback=function(v)
+        _G.ONI_FOV = v
+        VFX.SetFOV(v)
+    end})
+end
+
+-- ============================================================
+--  SETTINGS
+-- ============================================================
+do
+    local page = tabSettings.page
+    local s = createSection(page, "Interface", 0.48)
+    local s2 = createSection(page, "UI Colors", 0.48)
+    local s3 = createSection(page, "Config", 0.48)
+    local s4 = createSection(page, "Misc", 0.48)
+
+    local MenuKey = Enum.KeyCode.RightControl
+    s:Keybind({Name="Menu Key", Default=Enum.KeyCode.RightControl, Callback=function(k) MenuKey = k end})
+
+    s:Toggle({Name="UI Rainbow", Flag="UIRainbow", Default=false, Callback=function(v)
+        Theme.UIRainbow = v
+        if not v then
+            Theme.Accent = _G.ONI_UIAccent or WHITE
+            ApplyUITheme()
+        end
+    end})
+
+    s2:ColorPicker({Name="Accent", Flag="UIAccent", Default=WHITE, Callback=function(c)
+        Theme.UIRainbow = false
+        Theme.Accent = c
+        _G.ONI_UIAccent = c
+        ApplyUITheme()
+    end})
+
+    s2:ColorPicker({Name="Background", Flag="UIBG", Default=Color3.fromRGB(10,10,10), Callback=function(c)
+        Theme.BG = c
+        _G.ONI_UIBG = c
+        ApplyUITheme()
+    end})
+
+    s2:ColorPicker({Name="Panel", Flag="UIPanel", Default=Color3.fromRGB(14,14,14), Callback=function(c)
+        Theme.PANEL = c
+        _G.ONI_UIPanel = c
+        ApplyUITheme()
+    end})
+
+    s2:ColorPicker({Name="Sidebar", Flag="UISidebar", Default=Color3.fromRGB(12,12,12), Callback=function(c)
+        Theme.SIDE = c
+        _G.ONI_UISidebar = c
+        ApplyUITheme()
+    end})
+
+    s2:ColorPicker({Name="Border", Flag="UIBorder", Default=Color3.fromRGB(28,28,28), Callback=function(c)
+        Theme.BORDER = c
+        _G.ONI_UIBorder = c
+        ApplyUITheme()
+    end})
+
+    s2:ColorPicker({Name="Text", Flag="UIText", Default=Color3.fromRGB(200,200,200), Callback=function(c)
+        Theme.TEXT = c
+        _G.ONI_UIText = c
+        ApplyUITheme()
+    end})
+
+    -- Config save / load
+    local function colorToStr(c)
+        if not c then return "255,255,255" end
+        return string.format("%d,%d,%d", math.floor(c.R*255+0.5), math.floor(c.G*255+0.5), math.floor(c.B*255+0.5))
+    end
+    local function strToColor(s)
+        local r,g,b = tostring(s):match("(%d+),(%d+),(%d+)")
+        if r then return Color3.fromRGB(tonumber(r), tonumber(g), tonumber(b)) end
+        return WHITE
+    end
+
+    s3:Button({Name="Save Config", Callback=function()
+        local lines = {}
+        for k, v in pairs(_G) do
+            if type(k) == "string" and k:sub(1, 4) == "ONI_" then
+                local t = typeof(v)
+                if t == "boolean" then
+                    table.insert(lines, k .. "=bool:" .. tostring(v))
+                elseif t == "number" then
+                    table.insert(lines, k .. "=num:" .. tostring(v))
+                elseif t == "string" then
+                    table.insert(lines, k .. "=str:" .. v)
+                elseif t == "Color3" then
+                    table.insert(lines, k .. "=col:" .. colorToStr(v))
+                end
+            end
+        end
+        -- also theme
+        table.insert(lines, "THEME_Accent=col:" .. colorToStr(Theme.Accent))
+        table.insert(lines, "THEME_BG=col:" .. colorToStr(Theme.BG))
+        table.insert(lines, "THEME_PANEL=col:" .. colorToStr(Theme.PANEL))
+        table.insert(lines, "THEME_SIDE=col:" .. colorToStr(Theme.SIDE))
+        table.insert(lines, "THEME_BORDER=col:" .. colorToStr(Theme.BORDER))
+        table.insert(lines, "THEME_TEXT=col:" .. colorToStr(Theme.TEXT))
+
+        local ok, err = pcall(function()
+            if isfolder and not isfolder("onisense") then makefolder("onisense") end
+            writefile("onisense/config.txt", table.concat(lines, "\n"))
+        end)
+        if ok then
+            print("[Onisense] Config saved")
+        else
+            warn("[Onisense] Save failed: " .. tostring(err))
+        end
+    end})
+
+    s3:Button({Name="Load Config", Callback=function()
+        local ok, raw = pcall(function()
+            return readfile("onisense/config.txt")
+        end)
+        if not ok or not raw then
+            warn("[Onisense] No config found")
+            return
+        end
+        for line in tostring(raw):gmatch("[^\r\n]+") do
+            local key, typ, val = line:match("^([%w_]+)=(%w+):(.+)$")
+            if key and typ and val then
+                local value
+                if typ == "bool" then value = (val == "true")
+                elseif typ == "num" then value = tonumber(val)
+                elseif typ == "str" then value = val
+                elseif typ == "col" then value = strToColor(val)
+                end
+                if key:sub(1, 6) == "THEME_" then
+                    local name = key:sub(7)
+                    if name == "Accent" then Theme.Accent = value; _G.ONI_UIAccent = value
+                    elseif name == "BG" then Theme.BG = value; _G.ONI_UIBG = value
+                    elseif name == "PANEL" then Theme.PANEL = value; _G.ONI_UIPanel = value
+                    elseif name == "SIDE" then Theme.SIDE = value; _G.ONI_UISidebar = value
+                    elseif name == "BORDER" then Theme.BORDER = value; _G.ONI_UIBorder = value
+                    elseif name == "TEXT" then Theme.TEXT = value; _G.ONI_UIText = value
+                    end
+                elseif key:sub(1, 4) == "ONI_" then
+                    _G[key] = value
+                end
+            end
+        end
+        ApplyUITheme()
+        if state.loaded and _G.ONI_AuraColor then
+            pcall(function() AuraEngine.SetColor(_G.ONI_AuraColor) end)
+        end
+        print("[Onisense] Config loaded")
+    end})
+
+    s3:Button({Name="Reset Colors", Callback=function()
+        Theme.Accent = WHITE
+        Theme.BG = Color3.fromRGB(10,10,10)
+        Theme.PANEL = Color3.fromRGB(14,14,14)
+        Theme.SIDE = Color3.fromRGB(12,12,12)
+        Theme.BORDER = Color3.fromRGB(28,28,28)
+        Theme.TEXT = Color3.fromRGB(200,200,200)
+        Theme.UIRainbow = false
+        ApplyUITheme()
+    end})
+
+    -- ── FPS 부스터 / 해상도 ──────────────────────────────────────
+    local s5 = createSection(page, "Performance", 0.48)
+    s5:Toggle({Name="FPS Booster", Default=false, Callback=function(v)
+        if v then VFX.FPSBoostOn() else VFX.FPSBoostOff() end
+    end})
+    s5:Label({Text="Graphics Quality (낮을수록 FPS↑)"})
+    s5:Slider({Name="Quality Level", Min=1, Max=21, Default=21, Step=1, Callback=function(v)
+        pcall(function()
+            local ugs = UserSettings():GetService("UserGameSettings")
+            ugs.SavedQualityLevel = Enum.SavedQualitySetting.QualityLevel
+            ugs.GraphicsQualityLevel = v
+        end)
+    end})
+
+    local unloadArmed = false
+    local unloadBtn = s4:Button({Name="Unload", Callback=function()
+        if not unloadArmed then
+            unloadArmed = true
+            if unloadBtn then
+                unloadBtn.Text = "정말 언로드 하시겠습니까?"
+                unloadBtn.BackgroundColor3 = Color3.fromRGB(140, 25, 25)
+                unloadBtn.TextColor3 = Color3.fromRGB(255, 90, 90)
+            end
+            task.delay(4, function()
+                if unloadArmed then
+                    unloadArmed = false
+                    if unloadBtn and unloadBtn.Parent then
+                        unloadBtn.Text = "Unload"
+                        unloadBtn.BackgroundColor3 = Color3.fromRGB(28,28,28)
+                        unloadBtn.TextColor3 = Theme.TEXT
+                    end
+                end
+            end)
+            return
+        end
+        unloadArmed = false
+        if unloadBtn then
+            unloadBtn.Text = "Unloading..."
+            unloadBtn.BackgroundColor3 = Color3.fromRGB(90, 20, 20)
+            unloadBtn.TextColor3 = Color3.fromRGB(255, 120, 120)
+        end
+
+        -- one-shot full teardown (deduped)
+        local function safe(fn)
+            pcall(fn)
+        end
+        safe(function() if ESP and ESP.Disable then ESP.Disable() end end)
+        safe(function() if AuraEngine and AuraEngine.Unload then AuraEngine.Unload() end end)
+        safe(function() if _G.OnisenseAuraUnload then _G.OnisenseAuraUnload() end end)
+        safe(function() if AvatarStudio and AvatarStudio.Shutdown then AvatarStudio.Shutdown() end end)
+        safe(function() if _G.OnisenseAvatarUnload then _G.OnisenseAvatarUnload() end end)
+        safe(function() if Shader and Shader.Disable then Shader.Disable() end end)
+        safe(function() if VFX then
+            if VFX.StopTrail then VFX.StopTrail() end
+            if VFX.StopButterflies then VFX.StopButterflies() end
+            if VFX.StopLightning then VFX.StopLightning() end
+            if VFX.StopGlow then VFX.StopGlow() end
+            if VFX.StopFireflies then VFX.StopFireflies() end
+            if VFX.StopSnow then VFX.StopSnow() end
+            if VFX.StopRain then VFX.StopRain() end
+            if VFX.StopFog then VFX.StopFog() end
+            if VFX.StopBlur then VFX.StopBlur() end
+            if VFX.StopAurora then VFX.StopAurora() end
+            if VFX.StopPetals then VFX.StopPetals() end
+            if VFX.StopStardust then VFX.StopStardust() end
+            if VFX.FPSBoostOff then VFX.FPSBoostOff() end
+            if VFX.RestoreFOV then VFX.RestoreFOV() end
+        end end)
+
+        for _, c in pairs(_G.OnisenseConn or {}) do
+            pcall(function()
+                if typeof(c) == "RBXScriptConnection" then
+                    c:Disconnect()
+                elseif type(c) == "table" and c.Disconnect then
+                    c:Disconnect()
+                end
+            end)
+        end
+        _G.OnisenseConn = {}
+
+        pcall(function() ScreenGui:Destroy() end)
+        pcall(function()
+            local parent = (gethui and gethui()) or game:GetService("CoreGui")
+            local eg = parent and parent:FindFirstChild("OnisenseESP")
+            if eg then eg:Destroy() end
+        end)
+        pcall(function()
+            local f = workspace:FindFirstChild("OnisenseVFX")
+            if f then f:Destroy() end
+        end)
+        pcall(function()
+            local cam = workspace.CurrentCamera
+            if cam then
+                local rf = cam:FindFirstChild("OnisenseRain")
+                if rf then rf:Destroy() end
+            end
+        end)
+
+        _G.OnisenseLoaded = nil
+        _G.OnisenseGui = nil
+        _G.OnisenseAuraUnload = nil
+        _G.OnisenseAvatarUnload = nil
+        print("[Onisense] Fully unloaded")
+    end})
+
+    UserInputService.InputBegan:Connect(function(inp, gpe)
+        if gpe then return end
+        if inp.KeyCode == MenuKey then
+            Main.Visible = not Main.Visible
+        end
+    end)
+end
+
 
 -- ============================================================
 --  PLAYERS / LUA
@@ -4203,4 +4510,28 @@ do
     end})
 end
 
-print("[Onisense] Loaded | RightControl to toggle")
+-- Mobile open button
+if IS_MOBILE then
+    local openBtn = new("TextButton", {
+        Name = "OnisenseOpen",
+        Size = UDim2.new(0, 52, 0, 52),
+        Position = UDim2.new(1, -64, 0.5, -26),
+        BackgroundColor3 = Color3.fromRGB(18,18,18),
+        BorderSizePixel = 0,
+        Text = "ONI",
+        Font = Enum.Font.GothamBold,
+        TextSize = 14,
+        TextColor3 = Color3.fromRGB(200,200,200),
+        AutoButtonColor = false,
+        ZIndex = 100,
+    }, ScreenGui)
+    corner(0, openBtn)
+    stroke(1, Color3.fromRGB(60,60,60), openBtn)
+    openBtn.MouseButton1Click:Connect(function()
+        Main.Visible = not Main.Visible
+    end)
+    -- start hidden optional; keep visible
+    print("[Onisense] Mobile mode | tap ONI button to toggle")
+else
+    print("[Onisense] Loaded | RightControl to toggle")
+end
