@@ -941,11 +941,17 @@ do
 end
 
 local _lastTick, _fps = tick(), 0
-table.insert(_G.OnisenseConn, RunService.Heartbeat:Connect(function()
-    local now = tick()
-    _fps = math.floor(1 / math.max(now - _lastTick, 0.001))
-    _lastTick = now
-end))
+do
+    local _fpsAcc, _fpsCount = 0, 0
+    table.insert(_G.OnisenseConn, RunService.Heartbeat:Connect(function(dt)
+        _fpsAcc = _fpsAcc + dt
+        _fpsCount = _fpsCount + 1
+        if _fpsAcc >= 0.5 then
+            _fps = math.floor(_fpsCount / _fpsAcc + 0.5)
+            _fpsAcc = 0; _fpsCount = 0
+        end
+    end))
+end
 -- update only FPS/time labels (fixed size) - no layout shift
 do
     local acc = 0
@@ -959,27 +965,33 @@ do
     end))
 end
 
--- Rainbow (UI + Aura separate)
-table.insert(_G.OnisenseConn, RunService.Heartbeat:Connect(function(dt)
-    if not Theme.UIRainbow and not Theme.AuraRainbow then return end
-    Theme.RainbowHue = (Theme.RainbowHue + dt * 0.15) % 1
-    local rainbowCol = Color3.fromHSV(Theme.RainbowHue, 0.75, 1)
+-- Rainbow (UI + Aura separate) — throttled: color update every ~0.05s
+do
+    local rbwAcc = 0
+    table.insert(_G.OnisenseConn, RunService.Heartbeat:Connect(function(dt)
+        if not Theme.UIRainbow and not Theme.AuraRainbow then return end
+        Theme.RainbowHue = (Theme.RainbowHue + dt * 0.15) % 1
+        rbwAcc = rbwAcc + dt
+        if rbwAcc < 0.05 then return end
+        rbwAcc = 0
+        local rainbowCol = Color3.fromHSV(Theme.RainbowHue, 0.75, 1)
 
-    if Theme.UIRainbow then
-        Theme.Accent = rainbowCol
-        if AccentLine then AccentLine.BackgroundColor3 = rainbowCol end
-        if WmName then WmName.TextColor3 = rainbowCol end
-        for _, t in ipairs(TabButtons or {}) do
-            if t.bar and t.bar.BackgroundTransparency < 1 then
-                t.bar.BackgroundColor3 = rainbowCol
+        if Theme.UIRainbow then
+            Theme.Accent = rainbowCol
+            if AccentLine then AccentLine.BackgroundColor3 = rainbowCol end
+            if WmName then WmName.TextColor3 = rainbowCol end
+            for _, t in ipairs(TabButtons or {}) do
+                if t.bar and t.bar.BackgroundTransparency < 1 then
+                    t.bar.BackgroundColor3 = rainbowCol
+                end
             end
         end
-    end
 
-    if Theme.AuraRainbow and state.loaded then
-        AuraEngine.SetColor(rainbowCol)
-    end
-end))
+        if Theme.AuraRainbow and state.loaded then
+            AuraEngine.SetColor(rainbowCol)
+        end
+    end))
+end
 
 -- Sidebar
 local Sidebar = new("Frame", {
@@ -1760,7 +1772,12 @@ function VFX.StartButterflies()
         data[i] = makeBF(i)
     end
 
-    VFX.bfConn = RunService.RenderStepped:Connect(function(dt)
+    -- 나비: Heartbeat로 충분 (물리 불필요), 각도 미리 계산
+    local RAD55 = math.rad(55)
+    local RAD40 = math.rad(40)
+    local RAD8  = math.rad(8)
+    local lwFHalfX = VFX.bfParts[1] and VFX.bfParts[1]:IsA("BasePart") and VFX.bfParts[1].Size.X * 0.5 or 0.3
+    VFX.bfConn = RunService.Heartbeat:Connect(function(dt)
         local r = hrp()
         if not r then return end
         local base = r.Position
@@ -1770,48 +1787,36 @@ function VFX.StartButterflies()
             d.orbitAngle = d.orbitAngle + dt * d.orbitSpeed
             d.flapT = d.flapT + dt * 9
             local radius = VFX.bfRadius + d.orbitRadiusBase
+            local ang = d.orbitAngle
 
-            local ox = math.cos(d.orbitAngle) * radius
-            local oz = math.sin(d.orbitAngle) * radius * 0.75
+            local cosA = math.cos(ang)
+            local sinA = math.sin(ang)
+            local ox = cosA * radius
+            local oz = sinA * radius * 0.75
             local oy = d.orbitHeight + math.sin(t * 2.0 + d.bobT) * 0.4
             local pos = base + Vector3.new(ox, oy, oz)
 
-            local nextA = d.orbitAngle + 0.18
+            local nextA = ang + 0.18
             local look = base + Vector3.new(
                 math.cos(nextA) * radius,
                 oy,
                 math.sin(nextA) * radius * 0.75
             )
-            -- body looks forward in flight direction (horizontal)
             local bodyCF = CFrame.new(pos, look)
             d.body.CFrame = bodyCF
             d.head.CFrame = bodyCF * CFrame.new(0, 0, -0.28)
             d.tail.CFrame = bodyCF * CFrame.new(0, 0, 0.26)
 
-            -- flap: wings fold up/down around body long axis (roll)
-            local flap = math.sin(d.flapT) * math.rad(55)
-            local flapB = math.sin(d.flapT - 0.35) * math.rad(40)
+            local ft = d.flapT
+            local flap  = math.sin(ft) * RAD55
+            local flapB = math.sin(ft - 0.35) * RAD40
+            local hwF = d.lwF.Size.X * 0.5
+            local hwB = d.lwB.Size.X * 0.5
 
-            -- left front: hinge on left side, extend outward on -X
-            d.lwF.CFrame = bodyCF
-                * CFrame.new(-0.06, 0.02, -0.05)
-                * CFrame.Angles(0, 0, flap)
-                * CFrame.new(-d.lwF.Size.X * 0.5, 0, 0)
-
-            d.rwF.CFrame = bodyCF
-                * CFrame.new(0.06, 0.02, -0.05)
-                * CFrame.Angles(0, 0, -flap)
-                * CFrame.new(d.rwF.Size.X * 0.5, 0, 0)
-
-            d.lwB.CFrame = bodyCF
-                * CFrame.new(-0.05, 0.0, 0.12)
-                * CFrame.Angles(0, math.rad(8), flapB)
-                * CFrame.new(-d.lwB.Size.X * 0.5, 0, 0)
-
-            d.rwB.CFrame = bodyCF
-                * CFrame.new(0.05, 0.0, 0.12)
-                * CFrame.Angles(0, math.rad(-8), -flapB)
-                * CFrame.new(d.rwB.Size.X * 0.5, 0, 0)
+            d.lwF.CFrame = bodyCF * CFrame.new(-0.06, 0.02, -0.05) * CFrame.Angles(0, 0, flap)  * CFrame.new(-hwF, 0, 0)
+            d.rwF.CFrame = bodyCF * CFrame.new( 0.06, 0.02, -0.05) * CFrame.Angles(0, 0, -flap) * CFrame.new( hwF, 0, 0)
+            d.lwB.CFrame = bodyCF * CFrame.new(-0.05, 0.0,  0.12)  * CFrame.Angles(0,  RAD8, flapB)  * CFrame.new(-hwB, 0, 0)
+            d.rwB.CFrame = bodyCF * CFrame.new( 0.05, 0.0,  0.12)  * CFrame.Angles(0, -RAD8, -flapB) * CFrame.new( hwB, 0, 0)
         end
     end)
     table.insert(_G.OnisenseConn, VFX.bfConn)
@@ -2087,11 +2092,16 @@ function VFX.StartFireflies()
         }
     end
 
-    VFX.ffConn = RunService.RenderStepped:Connect(function(dt)
+    -- Firefly: Heartbeat 충분 (반딧불이 위치 변화는 60fps 불필요)
+    -- Transparency 갱신은 2프레임에 1번으로 절반 부하 절감
+    local ffFrameSkip = 0
+    VFX.ffConn = RunService.Heartbeat:Connect(function(dt)
         local r = hrp()
         if not r then return end
         local base = r.Position
         local t = tick()
+        ffFrameSkip = ffFrameSkip + 1
+        local doGlow = ffFrameSkip % 2 == 0
         for _, d in ipairs(data) do
             d.angle   = d.angle + dt * d.speed
             d.glowT   = d.glowT + dt * 2.2
@@ -2100,10 +2110,10 @@ function VFX.StartFireflies()
             local oz = math.sin(d.angle) * rad
             local oy = d.height + math.sin(t * d.bobSpd + d.bobOff) * 1.2
             d.p.CFrame = CFrame.new(base + Vector3.new(ox, oy, oz))
-            local gv = 0.5 + math.sin(d.glowT) * 0.5
-            pcall(function()
+            if doGlow then
+                local gv = 0.5 + math.sin(d.glowT) * 0.5
                 d.p.Transparency = 0.1 + gv * 0.45
-            end)
+            end
         end
     end)
     table.insert(_G.OnisenseConn, VFX.ffConn)
@@ -2288,7 +2298,11 @@ function VFX.StartRain()
     VFX.rainEmitters = emitters
     VFX.rainEmitter = emitters[1]
 
-    VFX.rainConn = RunService.RenderStepped:Connect(function()
+    -- Rain 볼륨 추적: Heartbeat + 3프레임 스킵 (위치 갱신 주기 ~20fps로도 충분)
+    local rainSkip = 0
+    VFX.rainConn = RunService.Heartbeat:Connect(function()
+        rainSkip = rainSkip + 1
+        if rainSkip % 3 ~= 0 then return end
         local r = hrp()
         local cam = workspace.CurrentCamera
         if not r then return end
@@ -2312,7 +2326,6 @@ function VFX.StartRain()
                 end
             end
         end
-        -- keep folder under camera if possible
         if cam and folder.Parent ~= cam then
             pcall(function() folder.Parent = cam end)
         end
@@ -2549,7 +2562,7 @@ function VFX.StartAurora()
                 NumberSequenceKeypoint.new(0.9, trans0),
                 NumberSequenceKeypoint.new(1, 1),
             })
-            b.Segments = 20
+            b.Segments = 10
             b.CurveSize0 = math.random()*15
             b.CurveSize1 = math.random()*15
             b.Parent = p0
@@ -2572,10 +2585,25 @@ function VFX.StartAurora()
         }
     end
 
+    -- 색상 업데이트는 0.1초마다만 (ColorSequence 생성 비용 절감)
+    local auroraColorAcc = 0
     VFX.auroraConn = RunService.Heartbeat:Connect(function(dt)
         local cam = workspace.CurrentCamera
         local camPos = cam and cam.CFrame.Position or Vector3.new(0,0,0)
         local t = tick()
+        auroraColorAcc = auroraColorAcc + dt
+        local doColor = auroraColorAcc >= 0.1
+        if doColor then auroraColorAcc = 0 end
+
+        local h2, s2, v2, shift, cs
+        if doColor then
+            h2, s2, v2 = Color3.toHSV(_G.ONI_AuroraColor or col)
+            shift = (t * 0.08) % 1
+            cs = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, Color3.fromHSV((h2 + shift) % 1, s2, v2)),
+                ColorSequenceKeypoint.new(1, Color3.fromHSV((h2 + shift + 0.15) % 1, s2, v2)),
+            })
+        end
 
         for _, d in ipairs(stripData) do
             d.waveT = d.waveT + dt * 0.4
@@ -2589,18 +2617,12 @@ function VFX.StartAurora()
             d.p0.CFrame = CFrame.new(cx - d.len*0.5, cy, cz)
             d.p1.CFrame = CFrame.new(cx + d.len*0.5, cy - 80, cz + wave*0.3)
 
-            -- 색상 흐름
-            local h2, s2, v2 = Color3.toHSV(_G.ONI_AuroraColor or col)
-            local shift = (t * 0.08) % 1
-            local newCol = Color3.fromHSV((h2 + shift) % 1, s2, v2)
-            pcall(function()
-                local cs = ColorSequence.new({
-                    ColorSequenceKeypoint.new(0, newCol),
-                    ColorSequenceKeypoint.new(1, Color3.fromHSV((h2+shift+0.15)%1, s2, v2)),
-                })
-                d.beam1.Color = cs
-                d.beam2.Color = cs
-            end)
+            if doColor and cs then
+                pcall(function()
+                    d.beam1.Color = cs
+                    d.beam2.Color = cs
+                end)
+            end
         end
     end)
     table.insert(_G.OnisenseConn, VFX.auroraConn)
