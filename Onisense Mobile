@@ -1,4 +1,4 @@
--- Onisense Mobile | Touch-optimized Visual Script
+-- Onisense | Full Visual Script
 -- Deep dark UI | White defaults | Rainbow | Full Angel Aura
 
 if _G.OnisenseLoaded then
@@ -14,18 +14,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
-
--- Mobile layout (always on for this build)
-local IS_MOBILE = true
-local UI = {
-    MainW = 340,
-    MainH = 440,
-    SideW = 72,
-    TopH  = 36,
-    TabH  = 42,
-    RowH  = 28,
-    Toggle = 18,
-}
+local UI = { MainW=340, MainH=440, SideW=72, TopH=36, TabH=42, RowH=28, Toggle=18 }
 
 -- ============================================================
 --  AuraEngine
@@ -1015,7 +1004,7 @@ new("UIPadding", {PaddingTop=UDim.new(0,4), PaddingLeft=UDim.new(0,4), PaddingRi
 
 local function createTab(iconText, label)
     local btn = new("TextButton", {
-        Size = UDim2.new(1,0,0,UI.TabH), BackgroundColor3 = Color3.fromRGB(24,24,24),
+        Size = UDim2.new(1,0,0,36), BackgroundColor3 = Color3.fromRGB(24,24,24),
         BackgroundTransparency = 1, Text = "", AutoButtonColor = false, BorderSizePixel = 0,
     }, TabList)
     corner(0, btn)
@@ -1103,10 +1092,10 @@ local function createSection(parent, title, widthScale)
     local api = {sect=sect, body=body}
 
     function api:Toggle(opts)
-        local frame = new("Frame", {Size=UDim2.new(1,0,0,UI.RowH), BackgroundTransparency=1}, body)
+        local frame = new("Frame", {Size=UDim2.new(1,0,0,20), BackgroundTransparency=1}, body)
         -- classic small checkbox
         local box = new("TextButton", {
-            Size=UDim2.new(0,UI.Toggle,0,UI.Toggle), Position=UDim2.new(0,0,0.5,-UI.Toggle/2),
+            Size=UDim2.new(0,12,0,12), Position=UDim2.new(0,0,0.5,-6),
             BackgroundColor3 = opts.Default and Theme.Accent or Color3.fromRGB(24,24,24),
             Text = "", AutoButtonColor=false, BorderSizePixel=0,
         }, frame)
@@ -3893,11 +3882,218 @@ do
     _G.OnisenseAvatarUnload = AvatarStudio.Shutdown
 end
 
+
+-- ============================================================
+--  CROSSHAIR
+-- ============================================================
+local Crosshair = {}
+Crosshair.enabled = false
+Crosshair.style = 1
+Crosshair.colors = {
+    Color3.new(1,1,1), Color3.new(1,1,1), Color3.new(1,1,1),
+    Color3.new(1,1,1), Color3.new(1,1,1), Color3.new(1,1,1),
+}
+Crosshair.colorCount = 1
+Crosshair.text = "Onisense"
+Crosshair.gui = nil
+Crosshair.conn = nil
+Crosshair.fixed = true
+
+function Crosshair.Stop()
+    Crosshair.enabled = false
+    if Crosshair.conn then pcall(function() Crosshair.conn:Disconnect() end) Crosshair.conn = nil end
+    if Crosshair.gui then pcall(function() Crosshair.gui:Destroy() end) Crosshair.gui = nil end
+end
+
+local function xhActiveColors()
+    local n = math.clamp(tonumber(Crosshair.colorCount) or 1, 1, 6)
+    local list = {}
+    for i = 1, n do
+        list[i] = Crosshair.colors[i] or Color3.new(1,1,1)
+    end
+    return list
+end
+
+local function xhLerpColor(a, b, t)
+    t = math.clamp(t, 0, 1)
+    return Color3.new(a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t, a.B + (b.B - a.B) * t)
+end
+
+local function xhCycleColor(list, t, speed)
+    local n = #list
+    if n <= 1 then return list[1] end
+    local phase = (t * speed) % n
+    local i = math.floor(phase) + 1
+    local j = (i % n) + 1
+    local f = phase - math.floor(phase)
+    f = f * f * (3 - 2 * f)
+    return xhLerpColor(list[i], list[j], f)
+end
+
+function Crosshair.Start()
+    Crosshair.Stop()
+    Crosshair.enabled = true
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "OnisenseCrosshair"
+    gui.ResetOnSpawn = false
+    gui.DisplayOrder = 2147483646
+    gui.IgnoreGuiInset = true
+    gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    pcall(function()
+        if gethui then gui.Parent = gethui() else gui.Parent = game:GetService("CoreGui") end
+    end)
+    if not gui.Parent then gui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+    Crosshair.gui = gui
+
+    local container = Instance.new("Frame")
+    container.BackgroundTransparency = 1
+    container.Size = UDim2.fromOffset(28, 28)
+    container.AnchorPoint = Vector2.new(0.5, 0.5)
+    container.ZIndex = 999999
+    container.Parent = gui
+
+    local lines = {Instance.new("Frame"), Instance.new("Frame"), Instance.new("Frame"), Instance.new("Frame")}
+    local layouts = {
+        {UDim2.fromOffset(3, -11), UDim2.new(0.5, -1.5, 0, 0)},
+        {UDim2.fromOffset(3, -11), UDim2.new(0.5, -1.5, 1, 11)},
+        {UDim2.fromOffset(-11, 3), UDim2.new(0, 0, 0.5, -1.5)},
+        {UDim2.fromOffset(-11, 3), UDim2.new(1, 11, 0.5, -1.5)},
+    }
+    for i, line in ipairs(lines) do
+        line.BorderSizePixel = 0
+        line.ZIndex = 999999
+        line.Size = layouts[i][1]
+        line.Position = layouts[i][2]
+        line.Parent = container
+        local st = Instance.new("UIStroke")
+        st.Color = Color3.new(0, 0, 0)
+        st.Thickness = 1
+        st.Parent = line
+    end
+    local top, bot, left, right = lines[1], lines[2], lines[3], lines[4]
+
+    local textLabel = Instance.new("TextLabel")
+    textLabel.Text = Crosshair.text
+    textLabel.Font = Enum.Font.Arcade
+    textLabel.TextSize = 16
+    textLabel.BackgroundTransparency = 1
+    textLabel.Size = UDim2.fromOffset(120, 20)
+    textLabel.ZIndex = 999999
+    textLabel.Parent = gui
+    local ts = Instance.new("UIStroke")
+    ts.Color = Color3.new(0, 0, 0)
+    ts.Thickness = 1
+    ts.Parent = textLabel
+
+    local t, rot = 0, 0
+    Crosshair.conn = RunService.RenderStepped:Connect(function(dt)
+        if not Crosshair.enabled then return end
+        t += dt
+        local x, y
+        if Crosshair.fixed then
+            local vs = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
+            x = (vs and vs.X or 1920) * 0.5
+            y = (vs and vs.Y or 1080) * 0.5
+        else
+            local m = UserInputService:GetMouseLocation()
+            x, y = m.X, m.Y
+        end
+        container.Position = UDim2.fromOffset(x, y)
+        textLabel.Position = UDim2.fromOffset(x - 60, y + 36)
+
+        local cycle = (rot % 360) / 360
+        local slow = (cycle > 0.80) and math.sin(((cycle - 0.80) / 0.20) * math.pi) or 0
+        rot = (rot + dt * (280 - 225 * slow)) % 360
+        container.Rotation = rot
+
+        local pulse = ((math.sin(t * 5.2) * 0.5 + 0.5) ^ 1.8)
+        local len = -11 - 20 * pulse
+        top.Size = UDim2.fromOffset(3, len)
+        bot.Size = UDim2.fromOffset(3, len)
+        bot.Position = UDim2.new(0.5, -1.5, 1, -len)
+        left.Size = UDim2.fromOffset(len, 3)
+        right.Size = UDim2.fromOffset(len, 3)
+        right.Position = UDim2.new(1, -len, 0.5, -1.5)
+
+        local list = xhActiveColors()
+        local c
+        if Crosshair.style == 2 then
+            c = xhCycleColor(list, t, 0.55)
+        else
+            local p = (t * 1.15) % 1
+            local hb
+            if p < 0.14 then
+                hb = math.sin((p / 0.14) * math.pi)
+            elseif p < 0.26 then
+                hb = 0.22 + 0.78 * math.sin(((p - 0.14) / 0.12) * math.pi)
+            else
+                hb = 0.14 + 0.05 * math.sin(p * 6.28318)
+            end
+            hb = math.clamp(hb, 0.12, 1)
+            local base = xhCycleColor(list, t, 0.18)
+            c = Color3.new(base.R * (0.18 + 0.82 * hb), base.G * (0.18 + 0.82 * hb), base.B * (0.18 + 0.82 * hb))
+        end
+        top.BackgroundColor3 = c
+        bot.BackgroundColor3 = c
+        left.BackgroundColor3 = c
+        right.BackgroundColor3 = c
+        textLabel.TextColor3 = c
+        textLabel.Text = Crosshair.text
+    end)
+    table.insert(_G.OnisenseConn, Crosshair.conn)
+end
+
+function Crosshair.SetStyle(n) Crosshair.style = tonumber(n) or 1 end
+function Crosshair.SetText(s) Crosshair.text = tostring(s or "Onisense") end
+function Crosshair.SetColorCount(n)
+    Crosshair.colorCount = math.clamp(math.floor(tonumber(n) or 1), 1, 6)
+end
+function Crosshair.SetColorAt(i, c)
+    i = math.clamp(math.floor(tonumber(i) or 1), 1, 6)
+    Crosshair.colors[i] = c or Color3.new(1,1,1)
+end
+
+
 -- ============================================================
 --  VISUAL
 -- ============================================================
 do
     local page = tabVisuals.page
+
+    -- Crosshair
+    local sXh = createSection(page, "Crosshair", 0.48)
+    sXh:Toggle({Name="Enable Crosshair", Flag="Crosshair", Default=false, Callback=function(v)
+        if v then Crosshair.Start() else Crosshair.Stop() end
+    end})
+    sXh:Label({Text="Style"})
+    sXh:Button({Name="Heartbeat", Callback=function() Crosshair.SetStyle(1) end})
+    sXh:Button({Name="Rainbow Cycle", Callback=function() Crosshair.SetStyle(2) end})
+    sXh:Slider({Name="Color Count (1-6)", Min=1, Max=6, Default=1, Step=1, Callback=function(v)
+        Crosshair.SetColorCount(v)
+    end})
+    for i = 1, 6 do
+        sXh:ColorPicker({Name="  Color "..i, Flag="CrosshairCol"..i, Default=WHITE, Callback=function(c)
+            Crosshair.SetColorAt(i, c)
+        end})
+    end
+    sXh:Label({Text="Name text"})
+    local xhInput = new("TextBox", {
+        Size = UDim2.new(1, 0, 0, 26),
+        BackgroundColor3 = Color3.fromRGB(22, 22, 22),
+        BorderSizePixel = 0,
+        Text = Crosshair.text,
+        PlaceholderText = "name",
+        Font = Enum.Font.Gotham,
+        TextSize = 12,
+        TextColor3 = Theme.TEXT,
+        ClearTextOnFocus = false,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, sXh.body)
+    corner(0, xhInput)
+    stroke(1, Color3.fromRGB(40,40,40), xhInput)
+    sXh:Button({Name="Apply Name", Callback=function()
+        Crosshair.SetText(xhInput.Text)
+    end})
 
     -- Trail / body FX
     local s = createSection(page, "Trail & FX", 0.48)
@@ -4600,6 +4796,7 @@ do
             if VFX.StopAurora then VFX.StopAurora() end
             if VFX.StopPetals then VFX.StopPetals() end
             if VFX.StopStardust then VFX.StopStardust() end
+            if Crosshair and Crosshair.Stop then Crosshair.Stop() end
             if VFX.FPSBoostOff then VFX.FPSBoostOff() end
             if VFX.RestoreFOV then VFX.RestoreFOV() end
         end end)
@@ -4692,25 +4889,14 @@ do
     end})
 end
 
--- Mobile menu button (top-left, wide)
 do
     local openBtn = new("TextButton", {
-        Name = "OnisenseOpen",
-        Size = UDim2.new(0, 76, 0, 34),
-        Position = UDim2.new(0, 12, 0, 56),
-        BackgroundColor3 = Color3.fromRGB(18,18,18),
-        BorderSizePixel = 0,
-        Text = "ONI",
-        Font = Enum.Font.GothamBold,
-        TextSize = 13,
-        TextColor3 = Color3.fromRGB(200,200,200),
-        AutoButtonColor = false,
-        ZIndex = 120,
+        Name="OnisenseOpen", Size=UDim2.new(0,76,0,34), Position=UDim2.new(0,12,0,56),
+        BackgroundColor3=Color3.fromRGB(18,18,18), BorderSizePixel=0, Text="ONI",
+        Font=Enum.Font.GothamBold, TextSize=13, TextColor3=Color3.fromRGB(200,200,200),
+        AutoButtonColor=false, ZIndex=120,
     }, ScreenGui)
-    corner(0, openBtn)
-    stroke(1, Color3.fromRGB(60,60,60), openBtn)
-    openBtn.MouseButton1Click:Connect(function()
-        Main.Visible = not Main.Visible
-    end)
+    corner(0, openBtn); stroke(1, Color3.fromRGB(60,60,60), openBtn)
+    openBtn.MouseButton1Click:Connect(function() Main.Visible = not Main.Visible end)
 end
-print("[Onisense Mobile] Loaded | tap ONI to toggle menu")
+print("[Onisense Mobile] Loaded | tap ONI")
