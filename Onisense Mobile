@@ -14,7 +14,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
-local UI = { MainW=340, MainH=440, SideW=72, TopH=36, TabH=42, RowH=28, Toggle=18 }
+local UI = { MainW=560, MainH=560, SideW=90, TopH=40, TabH=46, RowH=32, Toggle=22, Text=14 }
 
 -- ============================================================
 --  AuraEngine
@@ -1004,7 +1004,7 @@ new("UIPadding", {PaddingTop=UDim.new(0,4), PaddingLeft=UDim.new(0,4), PaddingRi
 
 local function createTab(iconText, label)
     local btn = new("TextButton", {
-        Size = UDim2.new(1,0,0,36), BackgroundColor3 = Color3.fromRGB(24,24,24),
+        Size = UDim2.new(1,0,0,UI.TabH), BackgroundColor3 = Color3.fromRGB(24,24,24),
         BackgroundTransparency = 1, Text = "", AutoButtonColor = false, BorderSizePixel = 0,
     }, TabList)
     corner(0, btn)
@@ -1092,10 +1092,10 @@ local function createSection(parent, title, widthScale)
     local api = {sect=sect, body=body}
 
     function api:Toggle(opts)
-        local frame = new("Frame", {Size=UDim2.new(1,0,0,20), BackgroundTransparency=1}, body)
+        local frame = new("Frame", {Size=UDim2.new(1,0,0,UI.RowH), BackgroundTransparency=1}, body)
         -- classic small checkbox
         local box = new("TextButton", {
-            Size=UDim2.new(0,12,0,12), Position=UDim2.new(0,0,0.5,-6),
+            Size=UDim2.new(0,UI.Toggle,0,UI.Toggle), Position=UDim2.new(0,0,0.5,-UI.Toggle/2),
             BackgroundColor3 = opts.Default and Theme.Accent or Color3.fromRGB(24,24,24),
             Text = "", AutoButtonColor=false, BorderSizePixel=0,
         }, frame)
@@ -1103,7 +1103,7 @@ local function createSection(parent, title, widthScale)
         stroke(1, Color3.fromRGB(50,50,50), box)
         new("TextLabel", {
             Size=UDim2.new(1,-20,1,0), Position=UDim2.new(0,18,0,0), BackgroundTransparency=1,
-            Text=opts.Name or "Toggle", Font=Enum.Font.Gotham, TextSize=12,
+            Text=opts.Name or "Toggle", Font=Enum.Font.Gotham, TextSize=UI.Text or 14,
             TextColor3=Theme.TEXT, TextXAlignment=Enum.TextXAlignment.Left,
         }, frame)
         local st = opts.Default or false
@@ -1118,15 +1118,15 @@ local function createSection(parent, title, widthScale)
     end
 
     function api:ColorPicker(opts)
-        local frame = new("Frame", {Size=UDim2.new(1,0,0,18), BackgroundTransparency=1}, body)
+        local frame = new("Frame", {Size=UDim2.new(1,0,0,UI.RowH), BackgroundTransparency=1}, body)
         new("TextLabel", {
-            Size=UDim2.new(1,-20,1,0), BackgroundTransparency=1,
-            Text=opts.Name or "Color", Font=Enum.Font.Gotham, TextSize=12,
+            Size=UDim2.new(1,-28,1,0), BackgroundTransparency=1,
+            Text=opts.Name or "Color", Font=Enum.Font.Gotham, TextSize=UI.Text or 14,
             TextColor3=Theme.TEXT, TextXAlignment=Enum.TextXAlignment.Left,
         }, frame)
         local defaultCol = opts.Default or WHITE
         local colBtn = new("TextButton", {
-            Size=UDim2.new(0,12,0,12), Position=UDim2.new(1,-12,0.5,-6),
+            Size=UDim2.new(0,UI.Toggle,0,UI.Toggle), Position=UDim2.new(1,-UI.Toggle,0.5,-UI.Toggle/2),
             BackgroundColor3 = defaultCol, Text="", AutoButtonColor=false, BorderSizePixel=0,
         }, frame)
         corner(0, colBtn)
@@ -1429,10 +1429,10 @@ local function createSection(parent, title, widthScale)
         local mx  = opts.Max     or 100
         local stp = opts.Step    or 1
         local val = opts.Default or mn
-        local frame = new("Frame", {Size=UDim2.new(1,0,0,32), BackgroundTransparency=1}, body)
+        local frame = new("Frame", {Size=UDim2.new(1,0,0,42), BackgroundTransparency=1}, body)
         new("TextLabel", {
-            Size=UDim2.new(1,-50,0,14), BackgroundTransparency=1,
-            Text=opts.Name or "Slider", Font=Enum.Font.Gotham, TextSize=11,
+            Size=UDim2.new(1,-50,0,16), BackgroundTransparency=1,
+            Text=opts.Name or "Slider", Font=Enum.Font.Gotham, TextSize=UI.Text or 13,
             TextColor3=Theme.TEXT, TextXAlignment=Enum.TextXAlignment.Left,
         }, frame)
         local valLbl = new("TextLabel", {
@@ -1442,7 +1442,7 @@ local function createSection(parent, title, widthScale)
             TextXAlignment=Enum.TextXAlignment.Right,
         }, frame)
         local track = new("Frame", {
-            Size=UDim2.new(1,0,0,4), Position=UDim2.new(0,0,0,20),
+            Size=UDim2.new(1,0,0,8), Position=UDim2.new(0,0,0,20),
             BackgroundColor3=Color3.fromRGB(38,38,38), BorderSizePixel=0,
         }, frame)
         corner(2, track)
@@ -1452,8 +1452,8 @@ local function createSection(parent, title, widthScale)
         }, track)
         corner(2, fill)
         local knob = new("TextButton", {
-            Size=UDim2.new(0,10,0,10),
-            Position=UDim2.new((val-mn)/(mx-mn),-5,0.5,-5),
+            Size=UDim2.new(0,18,0,18),
+            Position=UDim2.new((val-mn)/(mx-mn),-5,0.5,-9),
             BackgroundColor3=Color3.new(1,1,1), Text="",
             AutoButtonColor=false, BorderSizePixel=0, ZIndex=5,
         }, track)
