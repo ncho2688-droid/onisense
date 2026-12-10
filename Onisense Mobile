@@ -786,30 +786,53 @@ local TopBar = new("Frame", {
 }, Main)
 corner(0, TopBar)
 
--- drag whole window (lock only while color picker open)
+-- drag window from empty areas / top bar; ignore buttons & toggles
+-- UI drag + lock
 local _dragLock = false
+local _uiLocked = false
 do
     local dragging, dragStart, startPos
-    Main.InputBegan:Connect(function(inp)
-        if _dragLock then return end
-        if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-            dragging = true
-            dragStart = inp.Position
-            startPos = Main.Position
-        end
-    end)
-    Main.InputEnded:Connect(function(inp)
+    local function beginDrag(inp)
+        if _dragLock or _uiLocked then return end
+        if inp.UserInputType ~= Enum.UserInputType.MouseButton1 and inp.UserInputType ~= Enum.UserInputType.Touch then return end
+        dragging = true
+        dragStart = inp.Position
+        startPos = Main.Position
+    end
+    local function endDrag(inp)
         if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
             dragging = false
         end
+    end
+    -- TopBar always works for drag
+    TopBar.InputBegan:Connect(beginDrag)
+    TopBar.InputEnded:Connect(endDrag)
+    -- whole Main also (mobile)
+    Main.InputBegan:Connect(function(inp)
+        if _dragLock or _uiLocked then return end
+        if inp.UserInputType ~= Enum.UserInputType.MouseButton1 and inp.UserInputType ~= Enum.UserInputType.Touch then return end
+        -- only if not clicking a button (check class via GetGuiObjectsAtPosition)
+        local ok, objs = pcall(function()
+            return LocalPlayer.PlayerGui:GetGuiObjectsAtPosition(inp.Position.X, inp.Position.Y)
+        end)
+        if ok and type(objs) == "table" then
+            for _, o in ipairs(objs) do
+                if o:IsA("TextButton") or o:IsA("TextBox") or o:IsA("ImageButton") then
+                    return
+                end
+            end
+        end
+        beginDrag(inp)
     end)
+    Main.InputEnded:Connect(endDrag)
     UserInputService.InputChanged:Connect(function(inp)
-        if not dragging or _dragLock then return end
+        if not dragging or _dragLock or _uiLocked then return end
         if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
             local d = inp.Position - dragStart
             Main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
         end
     end)
+    UserInputService.InputEnded:Connect(endDrag)
 end
 new("Frame", {Size=UDim2.new(1,0,0,6), Position=UDim2.new(0,0,1,-6), BackgroundColor3=Color3.fromRGB(14,14,14), BorderSizePixel=0}, TopBar)
 do
@@ -1092,32 +1115,120 @@ local function createSection(parent, title, widthScale)
     local api = {sect=sect, body=body}
 
     function api:Toggle(opts)
-        local frame = new("Frame", {Size=UDim2.new(1,0,0,UI.RowH), BackgroundTransparency=1}, body)
-        -- classic small checkbox
-        local box = new("TextButton", {
-            Size=UDim2.new(0,UI.Toggle,0,UI.Toggle), Position=UDim2.new(0,0,0.5,-UI.Toggle/2),
-            BackgroundColor3 = opts.Default and Theme.Accent or Color3.fromRGB(24,24,24),
-            Text = "", AutoButtonColor=false, BorderSizePixel=0,
+        local st = opts.Default and true or false
+        local frame = new("Frame", {
+            Size = UDim2.new(1, 0, 0, UI.RowH),
+            BackgroundTransparency = 1,
+        }, body)
+
+        local trackW, trackH = 52, 28
+        local knobSize = 22
+        local pad = 3
+        local onX = trackW - knobSize - pad
+        local offX = pad
+
+        local track = new("TextButton", {
+            Size = UDim2.new(0, trackW, 0, trackH),
+            Position = UDim2.new(0, 0, 0.5, -trackH/2),
+            BackgroundColor3 = st and Theme.Accent or Color3.fromRGB(45,45,45),
+            Text = "",
+            AutoButtonColor = false,
+            BorderSizePixel = 0,
+            ZIndex = 6,
         }, frame)
-        corner(0, box)
-        stroke(1, Color3.fromRGB(50,50,50), box)
+        corner(trackH/2, track)
+        stroke(1, Color3.fromRGB(60,60,60), track)
+
+        local knob = new("Frame", {
+            Size = UDim2.new(0, knobSize, 0, knobSize),
+            Position = UDim2.new(0, st and onX or offX, 0.5, -knobSize/2),
+            BackgroundColor3 = Color3.fromRGB(245,245,245),
+            BorderSizePixel = 0,
+            ZIndex = 7,
+        }, track)
+        corner(knobSize/2, knob)
+
         new("TextLabel", {
-            Size=UDim2.new(1,-20,1,0), Position=UDim2.new(0,18,0,0), BackgroundTransparency=1,
-            Text=opts.Name or "Toggle", Font=Enum.Font.Gotham, TextSize=UI.Text or 14,
-            TextColor3=Theme.TEXT, TextXAlignment=Enum.TextXAlignment.Left,
+            Size = UDim2.new(1, -(trackW + 12), 1, 0),
+            Position = UDim2.new(0, trackW + 10, 0, 0),
+            BackgroundTransparency = 1,
+            Text = opts.Name or "Toggle",
+            Font = Enum.Font.Gotham,
+            TextSize = UI.Text or 14,
+            TextColor3 = Theme.TEXT,
+            TextXAlignment = Enum.TextXAlignment.Left,
         }, frame)
-        local st = opts.Default or false
-        if opts.Flag then _G["ONI_"..opts.Flag] = st end
-        box.MouseButton1Click:Connect(function()
-            st = not st
-            box.BackgroundColor3 = st and Theme.Accent or Color3.fromRGB(24,24,24)
-            if opts.Flag then _G["ONI_"..opts.Flag] = st end
-            if opts.Callback then pcall(opts.Callback, st) end
+
+        local function applyVisual(animate)
+            track.BackgroundColor3 = st and Theme.Accent or Color3.fromRGB(45,45,45)
+            local goal = UDim2.new(0, st and onX or offX, 0.5, -knobSize/2)
+            if animate then
+                pcall(function()
+                    TweenService:Create(knob, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                        Position = goal
+                    }):Play()
+                end)
+            else
+                knob.Position = goal
+            end
+        end
+
+        local function setState(v, animate)
+            st = not not v
+            applyVisual(animate ~= false)
+            if opts.Flag then _G["ONI_" .. opts.Flag] = st end
+            if opts.Callback then
+                task.spawn(function() pcall(opts.Callback, st) end)
+            end
+        end
+
+        if opts.Flag then _G["ONI_" .. opts.Flag] = st end
+
+        -- click anywhere on track flips
+        track.Activated:Connect(function()
+            setState(not st, true)
         end)
-        return {Get=function() return st end}
+        track.MouseButton1Click:Connect(function()
+            setState(not st, true)
+        end)
+
+        -- drag to slide
+        local sliding = false
+        local function handleSlide(x)
+            local rel = (x - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1)
+            local nx = math.clamp(rel * trackW - knobSize/2, offX, onX)
+            knob.Position = UDim2.new(0, nx, 0.5, -knobSize/2)
+            track.BackgroundColor3 = (nx >= (offX + onX) * 0.5) and Theme.Accent or Color3.fromRGB(45,45,45)
+        end
+        local function endSlide(x)
+            local rel = (x - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1)
+            setState(rel >= 0.5, true)
+        end
+
+        track.InputBegan:Connect(function(inp)
+            if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                sliding = true
+                _dragLock = true
+                handleSlide(inp.Position.X)
+            end
+        end)
+        UserInputService.InputChanged:Connect(function(inp)
+            if not sliding then return end
+            if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
+                handleSlide(inp.Position.X)
+            end
+        end)
+        UserInputService.InputEnded:Connect(function(inp)
+            if not sliding then return end
+            if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                sliding = false
+                _dragLock = false
+                endSlide(inp.Position.X)
+            end
+        end)
     end
 
-    function api:ColorPicker(opts)
+function api:ColorPicker(opts)
         local frame = new("Frame", {Size=UDim2.new(1,0,0,UI.RowH), BackgroundTransparency=1}, body)
         new("TextLabel", {
             Size=UDim2.new(1,-28,1,0), BackgroundTransparency=1,
@@ -4898,5 +5009,34 @@ do
     }, ScreenGui)
     corner(0, openBtn); stroke(1, Color3.fromRGB(60,60,60), openBtn)
     openBtn.MouseButton1Click:Connect(function() Main.Visible = not Main.Visible end)
+
+    -- Lock button under ONI (outside main UI)
+    local lockBtn = new("TextButton", {
+        Name = "OnisenseLock",
+        Size = UDim2.new(0, 76, 0, 34),
+        Position = UDim2.new(0, 12, 0, 96),
+        BackgroundColor3 = Color3.fromRGB(18,18,18),
+        BorderSizePixel = 0,
+        Text = "LOCK",
+        Font = Enum.Font.GothamBold,
+        TextSize = 13,
+        TextColor3 = Color3.fromRGB(200,200,200),
+        AutoButtonColor = false,
+        ZIndex = 120,
+    }, ScreenGui)
+    corner(0, lockBtn)
+    stroke(1, Color3.fromRGB(60,60,60), lockBtn)
+    lockBtn.MouseButton1Click:Connect(function()
+        _uiLocked = not _uiLocked
+        if _uiLocked then
+            lockBtn.Text = "LOCKED"
+            lockBtn.TextColor3 = Color3.fromRGB(255, 120, 120)
+            lockBtn.BackgroundColor3 = Color3.fromRGB(50, 18, 18)
+        else
+            lockBtn.Text = "LOCK"
+            lockBtn.TextColor3 = Color3.fromRGB(200,200,200)
+            lockBtn.BackgroundColor3 = Color3.fromRGB(18,18,18)
+        end
+    end)
 end
-print("[Onisense Mobile] Loaded | tap ONI")
+print("[Onisense Mobile] Loaded | ONI = menu, LOCK = freeze UI")
