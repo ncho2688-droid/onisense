@@ -1,5 +1,5 @@
 -- Onisense | Full Visual Script
--- Deep dark UI | White defaults | Rainbow | Full Angel Aura
+-- Deep dark UI | White defaults | Full Angel Aura
 
 if _G.OnisenseLoaded then
     if _G.OnisenseGui then pcall(function() _G.OnisenseGui:Destroy() end) end
@@ -728,7 +728,6 @@ local Theme = {
     BORDER = Color3.fromRGB(34, 34, 34),
     TEXT = Color3.fromRGB(175, 175, 175),
     TEXTSUB = Color3.fromRGB(100, 100, 100),
-    UIRainbow = false,
     AuraRainbow = false,
     RainbowHue = 0,
 }
@@ -811,27 +810,7 @@ do
     end)
 end
 new("Frame", {Size=UDim2.new(1,0,0,6), Position=UDim2.new(0,0,1,-6), BackgroundColor3=Color3.fromRGB(14,14,14), BorderSizePixel=0}, TopBar)
-do
-    local strip = new("Frame", {
-        Size=UDim2.new(1,0,0,2), Position=UDim2.new(0,0,0,0),
-        BackgroundColor3=Color3.fromRGB(30,30,30), BorderSizePixel=0,
-    }, Main)
-    local cols = {
-        Color3.fromRGB(190,70,70), Color3.fromRGB(190,150,50), Color3.fromRGB(70,170,90),
-        Color3.fromRGB(60,150,190), Color3.fromRGB(130,90,190), Color3.fromRGB(190,70,150),
-    }
-    for i,c in ipairs(cols) do
-        new("Frame", {
-            Size=UDim2.new(1/#cols,0,1,0), Position=UDim2.new((i-1)/#cols,0,0,0),
-            BackgroundColor3=c, BorderSizePixel=0, BackgroundTransparency=0.4,
-        }, strip)
-    end
-end
 
-local AccentLine = new("Frame", {
-    Size = UDim2.new(1,0,0,1), Position = UDim2.new(0,0,1,-1),
-    BackgroundColor3 = Color3.fromRGB(40,40,40), BorderSizePixel = 0,
-}, TopBar)
 
 new("TextLabel", {
     Text = "Onisense", Font = Enum.Font.Gotham, TextSize = 12,
@@ -961,22 +940,10 @@ end
 
 -- Rainbow (UI + Aura separate)
 table.insert(_G.OnisenseConn, RunService.Heartbeat:Connect(function(dt)
-    if not Theme.UIRainbow and not Theme.AuraRainbow then return end
+    if not Theme.AuraRainbow then return end
     Theme.RainbowHue = (Theme.RainbowHue + dt * 0.15) % 1
     local rainbowCol = Color3.fromHSV(Theme.RainbowHue, 0.75, 1)
-
-    if Theme.UIRainbow then
-        Theme.Accent = rainbowCol
-        if AccentLine then AccentLine.BackgroundColor3 = rainbowCol end
-        if WmName then WmName.TextColor3 = rainbowCol end
-        for _, t in ipairs(TabButtons or {}) do
-            if t.bar and t.bar.BackgroundTransparency < 1 then
-                t.bar.BackgroundColor3 = rainbowCol
-            end
-        end
-    end
-
-    if Theme.AuraRainbow and state.loaded then
+    if state.loaded then
         AuraEngine.SetColor(rainbowCol)
     end
 end))
@@ -1067,7 +1034,7 @@ tabVisuals.bar.BackgroundColor3 = Theme.Accent
 -- ============================================================
 local function createSection(parent, title, widthScale)
     local sect = new("Frame", {
-        Size = UDim2.new(widthScale or 0.48, -2, 0, 0),
+        Size = UDim2.new(widthScale or 0.48, -4, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
         BackgroundColor3 = Color3.fromRGB(20,20,20), BorderSizePixel = 0,
     }, parent)
@@ -1075,18 +1042,18 @@ local function createSection(parent, title, widthScale)
     stroke(1, Color3.fromRGB(30,30,30), sect)
 
     local titleLbl = new("TextLabel", {
-        Size=UDim2.new(1,-12,0,16), Position=UDim2.new(0,6,0,2), BackgroundTransparency=1,
+        Size=UDim2.new(1,-12,0,16), Position=UDim2.new(0,8,0,2), BackgroundTransparency=1,
         Text=title, Font=Enum.Font.Gotham, TextSize=11, TextColor3=Theme.TEXTSUB,
         TextXAlignment=Enum.TextXAlignment.Left,
     }, sect)
     titleLbl:SetAttribute("OniRole", "sub")
 
     local body = new("Frame", {
-        Size=UDim2.new(1,-12,0,0), Position=UDim2.new(0,6,0,18),
+        Size=UDim2.new(1,-12,0,0), Position=UDim2.new(0,8,0,18),
         AutomaticSize=Enum.AutomaticSize.Y, BackgroundTransparency=1,
     }, sect)
     new("UIListLayout", {SortOrder=Enum.SortOrder.LayoutOrder, Padding=UDim.new(0,2)}, body)
-    new("UIPadding", {PaddingBottom=UDim.new(0,4)}, body)
+    new("UIPadding", {PaddingBottom=UDim.new(0,6)}, body)
 
     local api = {sect=sect, body=body}
 
@@ -2347,9 +2314,7 @@ end
 function VFX.StopFog()
     local lighting = game:GetService("Lighting")
     pcall(function()
-        local atm = lighting:FindFirstChildOfClass("Atmosphere")
-        if atm then atm:Destroy() end
-        local fog = lighting:FindFirstChildOfClass("FogEffect") or lighting:FindFirstChild("OnisensFog")
+        local fog = lighting:FindFirstChild("OnisensFog")
         if fog then fog:Destroy() end
     end)
     VFX.fogAtm = nil
@@ -2382,6 +2347,145 @@ function VFX.SetFogColor(c)
     if VFX.fogAtm then
         pcall(function() VFX.fogAtm.Color = c end)
     end
+end
+
+
+-- ── Oni Sky (red fog sky like video) ─────────────────────────
+VFX._oniSkyBackup = nil
+VFX._oniSkyConn = nil
+
+function VFX.StopOniSky()
+    if VFX._oniSkyConn then
+        pcall(function() VFX._oniSkyConn:Disconnect() end)
+        VFX._oniSkyConn = nil
+    end
+    local lighting = game:GetService("Lighting")
+    pcall(function()
+        for _, n in ipairs({"OnisenseOniSky", "OnisenseOniSkyCC", "OnisenseOniSkySky", "OnisenseOniBloom"}) do
+            local o = lighting:FindFirstChild(n)
+            if o then o:Destroy() end
+        end
+    end)
+    pcall(function()
+        local cam = workspace.CurrentCamera
+        if cam then
+            local f = cam:FindFirstChild("OnisenseOniSkyFX")
+            if f then f:Destroy() end
+        end
+        local f2 = workspace:FindFirstChild("OnisenseOniSkyFX")
+        if f2 then f2:Destroy() end
+    end)
+    -- restore lighting
+    local b = VFX._oniSkyBackup
+    if b then
+        pcall(function()
+            lighting.Ambient = b.Ambient
+            lighting.OutdoorAmbient = b.OutdoorAmbient
+            lighting.ColorShift_Top = b.ColorShift_Top
+            lighting.ColorShift_Bottom = b.ColorShift_Bottom
+            lighting.Brightness = b.Brightness
+            lighting.EnvironmentDiffuseScale = b.EnvironmentDiffuseScale
+            lighting.EnvironmentSpecularScale = b.EnvironmentSpecularScale
+            if b.ClockTime ~= nil then lighting.ClockTime = b.ClockTime end
+            if b.FogColor then lighting.FogColor = b.FogColor end
+            if b.FogStart then lighting.FogStart = b.FogStart end
+            if b.FogEnd then lighting.FogEnd = b.FogEnd end
+        end)
+    end
+    VFX._oniSkyBackup = nil
+end
+
+function VFX.StartOniSky()
+    VFX.StopOniSky()
+    local lighting = game:GetService("Lighting")
+    VFX._oniSkyBackup = {
+        Ambient = lighting.Ambient,
+        OutdoorAmbient = lighting.OutdoorAmbient,
+        ColorShift_Top = lighting.ColorShift_Top,
+        ColorShift_Bottom = lighting.ColorShift_Bottom,
+        Brightness = lighting.Brightness,
+        EnvironmentDiffuseScale = lighting.EnvironmentDiffuseScale,
+        EnvironmentSpecularScale = lighting.EnvironmentSpecularScale,
+        ClockTime = lighting.ClockTime,
+        FogColor = lighting.FogColor,
+        FogStart = lighting.FogStart,
+        FogEnd = lighting.FogEnd,
+    }
+
+    -- red night ambient (video look)
+    pcall(function()
+        lighting.Ambient = Color3.fromRGB(55, 8, 12)
+        lighting.OutdoorAmbient = Color3.fromRGB(90, 15, 22)
+        lighting.ColorShift_Top = Color3.fromRGB(200, 25, 40)
+        lighting.ColorShift_Bottom = Color3.fromRGB(255, 160, 170)
+        lighting.Brightness = 1.4
+        lighting.EnvironmentDiffuseScale = 0.4
+        lighting.EnvironmentSpecularScale = 0.2
+        lighting.ClockTime = 0.5
+        lighting.FogColor = Color3.fromRGB(140, 20, 30)
+        lighting.FogStart = 0
+        lighting.FogEnd = 600
+    end)
+
+    -- black-red atmosphere fog
+    local atm = Instance.new("Atmosphere")
+    atm.Name = "OnisenseOniSky"
+    atm.Density = _G.ONI_OniSkyDensity or 0.52
+    atm.Offset = 0.08
+    atm.Color = _G.ONI_OniSkyColor or Color3.fromRGB(170, 35, 45)
+    atm.Decay = Color3.fromRGB(12, 0, 4)
+    atm.Glare = 0.05
+    atm.Haze = 2.8
+    atm.Parent = lighting
+
+    -- red color grade
+    local cc = Instance.new("ColorCorrectionEffect")
+    cc.Name = "OnisenseOniSkyCC"
+    cc.TintColor = Color3.fromRGB(255, 70, 80)
+    cc.Saturation = 0.25
+    cc.Contrast = 0.08
+    cc.Brightness = -0.04
+    cc.Parent = lighting
+
+    local bloom = Instance.new("BloomEffect")
+    bloom.Name = "OnisenseOniBloom"
+    bloom.Intensity = 0.55
+    bloom.Size = 28
+    bloom.Threshold = 0.85
+    bloom.Parent = lighting
+
+    -- sky with stars
+    local sky = Instance.new("Sky")
+    sky.Name = "OnisenseOniSkySky"
+    sky.CelestialBodiesShown = false
+    sky.StarCount = 3000
+    sky.SkyboxOrientation = Vector3.new(0, 0, 0)
+    sky.Parent = lighting
+
+    print("[Onisense] Oni Sky ON")
+end
+
+function VFX.SetOniSkyColor(c)
+    _G.ONI_OniSkyColor = c
+    local lighting = game:GetService("Lighting")
+    local atm = lighting:FindFirstChild("OnisenseOniSky")
+    if atm then pcall(function() atm.Color = c end) end
+    local cc = lighting:FindFirstChild("OnisenseOniSkyCC")
+    if cc then
+        pcall(function()
+            cc.TintColor = Color3.new(
+                math.clamp(c.R * 1.4, 0, 1),
+                math.clamp(c.G * 0.9, 0, 1),
+                math.clamp(c.B * 0.9, 0, 1)
+            )
+        end)
+    end
+end
+
+function VFX.SetOniSkyDensity(d)
+    _G.ONI_OniSkyDensity = d
+    local atm = game:GetService("Lighting"):FindFirstChild("OnisenseOniSky")
+    if atm then pcall(function() atm.Density = d end) end
 end
 
 -- ── 블러 ──────────────────────────────────────────────────────
@@ -2620,125 +2724,7 @@ LocalPlayer.CharacterAdded:Connect(function()
 end)
 
 -- ============================================================
-
--- ── 꽃잎 / 별가루 (몸에서만) ──────────────────────────────────
-function VFX.StopPetals()
-    if VFX.petalConn then pcall(function() VFX.petalConn:Disconnect() end) VFX.petalConn = nil end
-    if VFX.petalPart then pcall(function() VFX.petalPart:Destroy() end) VFX.petalPart = nil end
-    if VFX.petalAtt then pcall(function() VFX.petalAtt:Destroy() end) VFX.petalAtt = nil end
-    VFX.petalEmitter = nil
-end
-
-function VFX.StartPetals()
-    VFX.StopPetals()
-    local root = hrp()
-    if not root then return end
-    local col = _G.ONI_PetalColor or WHITE
-
-    local att = Instance.new("Attachment")
-    att.Name = "OniPetalAtt"
-    att.Position = Vector3.new(0, 0.5, 0)
-    att.Parent = root
-    VFX.petalAtt = att
-
-    local pe = Instance.new("ParticleEmitter")
-    pe.Name = "Petals"
-    pe.Parent = att
-    pe.Enabled = true
-    pe.Color = ColorSequence.new(col)
-    pe.LightEmission = 0.3
-    pe.LightInfluence = 0.15
-    pe.Texture = "rbxassetid://241594419"
-    pe.Size = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 0.28),
-        NumberSequenceKeypoint.new(0.5, 0.38),
-        NumberSequenceKeypoint.new(1, 0.18),
-    })
-    pe.Transparency = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 0.15),
-        NumberSequenceKeypoint.new(0.75, 0.35),
-        NumberSequenceKeypoint.new(1, 1),
-    })
-    pe.Lifetime = NumberRange.new(2, 3.5)
-    pe.Rate = 14
-    pe.Speed = NumberRange.new(1, 2.5)
-    pe.SpreadAngle = Vector2.new(40, 40)
-    pe.Rotation = NumberRange.new(0, 360)
-    pe.RotSpeed = NumberRange.new(-80, 80)
-    pe.Acceleration = Vector3.new(0, -3, 0)
-    pe.Drag = 1
-    pe.EmissionDirection = Enum.NormalId.Top
-    pe.LockedToPart = false
-    VFX.petalEmitter = pe
-    print("[Onisense] Petals ON (body)")
-end
-
-function VFX.SetPetalColor(c)
-    _G.ONI_PetalColor = c
-    if VFX.petalEmitter then
-        pcall(function() VFX.petalEmitter.Color = ColorSequence.new(c) end)
-    end
-end
-
-function VFX.StopStardust()
-    if VFX.starConn then pcall(function() VFX.starConn:Disconnect() end) VFX.starConn = nil end
-    if VFX.starPart then pcall(function() VFX.starPart:Destroy() end) VFX.starPart = nil end
-    if VFX.starAtt then pcall(function() VFX.starAtt:Destroy() end) VFX.starAtt = nil end
-    VFX.starEmitter = nil
-end
-
-function VFX.StartStardust()
-    VFX.StopStardust()
-    local root = hrp()
-    if not root then return end
-    local col = _G.ONI_StardustColor or WHITE
-
-    local att = Instance.new("Attachment")
-    att.Name = "OniStarAtt"
-    att.Position = Vector3.new(0, 0.2, 0)
-    att.Parent = root
-    VFX.starAtt = att
-
-    local pe = Instance.new("ParticleEmitter")
-    pe.Name = "Stardust"
-    pe.Parent = att
-    pe.Enabled = true
-    pe.Color = ColorSequence.new(col)
-    pe.LightEmission = 0.9
-    pe.LightInfluence = 0
-    pe.Texture = "rbxassetid://241594419"
-    pe.Size = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 0.06),
-        NumberSequenceKeypoint.new(0.4, 0.14),
-        NumberSequenceKeypoint.new(1, 0),
-    })
-    pe.Transparency = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 0.2),
-        NumberSequenceKeypoint.new(0.5, 0.15),
-        NumberSequenceKeypoint.new(1, 1),
-    })
-    pe.Lifetime = NumberRange.new(1, 2)
-    pe.Rate = 18
-    pe.Speed = NumberRange.new(0.4, 1.2)
-    pe.SpreadAngle = Vector2.new(50, 50)
-    pe.Rotation = NumberRange.new(0, 360)
-    pe.Acceleration = Vector3.new(0, 0.6, 0)
-    pe.Drag = 1.2
-    pe.EmissionDirection = Enum.NormalId.Top
-    pe.LockedToPart = false
-    VFX.starEmitter = pe
-    print("[Onisense] Stardust ON (body)")
-end
-
-function VFX.SetStardustColor(c)
-    _G.ONI_StardustColor = c
-    if VFX.starEmitter then
-        pcall(function() VFX.starEmitter.Color = ColorSequence.new(c) end)
-    end
-end
-
-
---  ESP ENGINE
+--  ESP ENGINE (HQ)
 -- ============================================================
 local ESP = {}
 ESP.objects = {}
@@ -2752,11 +2738,21 @@ local espCfg = {
     Name = false,
     Distance = false,
     BodyGlow = false,
-    BoxColor = Color3.fromRGB(255, 255, 255),
-    BonesColor = Color3.fromRGB(255, 255, 255),
-    NameColor = Color3.fromRGB(255, 255, 255),
-    DistColor = Color3.fromRGB(255, 255, 255),
-    BodyGlowColor = Color3.fromRGB(255, 255, 255),
+    HealthBar = true,
+    CornerBox = true,
+    TeamCheck = true,
+    ShowEnemy = true,
+    ShowAlly = true,
+    BoxColor = Color3.fromRGB(255, 80, 80),
+    BonesColor = Color3.fromRGB(255, 80, 80),
+    NameColor = Color3.fromRGB(255, 220, 220),
+    DistColor = Color3.fromRGB(255, 180, 180),
+    BodyGlowColor = Color3.fromRGB(255, 80, 80),
+    AllyBoxColor = Color3.fromRGB(80, 180, 255),
+    AllyBonesColor = Color3.fromRGB(80, 180, 255),
+    AllyNameColor = Color3.fromRGB(180, 220, 255),
+    AllyDistColor = Color3.fromRGB(140, 200, 255),
+    AllyGlowColor = Color3.fromRGB(80, 180, 255),
     BoxNeon = false,
     BonesNeon = false,
     BodyGlowNeon = false,
@@ -2791,53 +2787,52 @@ espSG.DisplayOrder = 999
 espSG.Parent = getESPParent()
 table.insert(_G.OnisenseConn, {Disconnect = function() pcall(function() espSG:Destroy() end) end})
 
--- Drawing or Frame line wrapper
-local function makeLine(color)
+local function makeLine()
     if HAS_DRAWING then
         local l = Drawing.new("Line")
         l.Visible = false
         l.Thickness = 1
-        l.Color = color or Color3.new(1,1,1)
-        l.Transparency = 1
+        l.Color = Color3.new(1,1,1)
+        l.ZIndex = 2
+        pcall(function() l.Transparency = 1 end)
         return { kind = "draw", obj = l }
-    else
-        local frm = Instance.new("Frame")
-        frm.BackgroundColor3 = color or Color3.new(1,1,1)
-        frm.BorderSizePixel = 0
-        frm.AnchorPoint = Vector2.new(0, 0.5)
-        frm.Visible = false
-        frm.ZIndex = 9
-        frm.Parent = espSG
-        return { kind = "gui", obj = frm }
     end
+    local frm = Instance.new("Frame")
+    frm.BackgroundColor3 = Color3.new(1,1,1)
+    frm.BorderSizePixel = 0
+    frm.AnchorPoint = Vector2.new(0, 0.5)
+    frm.Visible = false
+    frm.ZIndex = 9
+    frm.Parent = espSG
+    return { kind = "gui", obj = frm }
 end
 
-local function setLine(line, x1, y1, x2, y2, color, thick)
+local function setLine(line, x1, y1, x2, y2, color, thick, alpha)
     if not line then return end
     if not (x1 and y1 and x2 and y2) then
-        if line.kind == "draw" then line.obj.Visible = false
-        else line.obj.Visible = false end
+        if line.kind == "draw" then line.obj.Visible = false else line.obj.Visible = false end
         return
     end
     local dx, dy = x2 - x1, y2 - y1
     local len = math.sqrt(dx*dx + dy*dy)
-    if len < 1 then
-        if line.kind == "draw" then line.obj.Visible = false
-        else line.obj.Visible = false end
+    if len < 0.5 then
+        if line.kind == "draw" then line.obj.Visible = false else line.obj.Visible = false end
         return
     end
+    thick = thick or 1
     if line.kind == "draw" then
         local o = line.obj
         o.From = Vector2.new(x1, y1)
         o.To = Vector2.new(x2, y2)
         o.Color = color
-        o.Thickness = thick or 1
-        o.Transparency = 1
+        o.Thickness = thick
+        pcall(function() o.Transparency = alpha or 1 end)
         o.Visible = true
     else
         local o = line.obj
         o.BackgroundColor3 = color
-        o.Size = UDim2.new(0, len, 0, thick or 1)
+        o.BackgroundTransparency = 1 - (alpha or 1)
+        o.Size = UDim2.new(0, math.max(len, 1), 0, math.max(thick, 1))
         o.Position = UDim2.new(0, x1, 0, y1)
         o.Rotation = math.deg(math.atan2(dy, dx))
         o.Visible = true
@@ -2845,30 +2840,29 @@ local function setLine(line, x1, y1, x2, y2, color, thick)
 end
 
 local function hideLine(line)
-    if not line then return end
-    if line.kind == "draw" then line.obj.Visible = false
-    else line.obj.Visible = false end
+    if line then
+        if line.kind == "draw" then line.obj.Visible = false else line.obj.Visible = false end
+    end
 end
 
 local function destroyLine(line)
     if not line then return end
     pcall(function()
-        if line.kind == "draw" then line.obj:Remove()
-        else line.obj:Destroy() end
+        if line.kind == "draw" then line.obj:Remove() else line.obj:Destroy() end
     end)
 end
 
-local function makeLabel(color, size, bold)
+local function makeLabel(size, bold)
     local lbl = Instance.new("TextLabel")
     lbl.BackgroundTransparency = 1
     lbl.Text = ""
-    lbl.TextColor3 = color or Color3.new(1,1,1)
+    lbl.TextColor3 = Color3.new(1,1,1)
     lbl.TextSize = size or 13
-    lbl.Font = bold and Enum.Font.GothamBold or Enum.Font.Gotham
-    lbl.TextStrokeTransparency = 0.35
+    lbl.Font = bold and Enum.Font.GothamBold or Enum.Font.GothamMedium
+    lbl.TextStrokeTransparency = 0.2
     lbl.TextStrokeColor3 = Color3.new(0,0,0)
-    lbl.Size = UDim2.new(0, 180, 0, 16)
-    lbl.AnchorPoint = Vector2.new(0.5, 0.5)
+    lbl.Size = UDim2.new(0, 200, 0, 18)
+    lbl.AnchorPoint = Vector2.new(0.5, 1)
     lbl.Visible = false
     lbl.ZIndex = 10
     lbl.Parent = espSG
@@ -2879,26 +2873,100 @@ local function w2s(pos)
     local cam = workspace.CurrentCamera
     if not cam then return nil end
     local v, onScreen = cam:WorldToViewportPoint(pos)
-    if (not onScreen) or v.Z <= 0 then return nil end
-    return v.X, v.Y, v.Z
+    if v.Z <= 0 then return nil end
+    return v.X, v.Y, v.Z, onScreen
 end
 
+local function isAllyPlayer(pl)
+    if not pl or pl == LocalPlayer then return true end
+    -- official Team
+    if LocalPlayer.Team and pl.Team then
+        if LocalPlayer.Team == pl.Team then return true end
+        if LocalPlayer.Team.TeamColor and pl.Team.TeamColor and LocalPlayer.Team.TeamColor == pl.Team.TeamColor then
+            return true
+        end
+        return false
+    end
+    -- TeamColor alone
+    if LocalPlayer.TeamColor and pl.TeamColor and LocalPlayer.TeamColor ~= BrickColor.new("White") then
+        return LocalPlayer.TeamColor == pl.TeamColor
+    end
+    -- common FPS attributes / values
+    local function teamKey(p)
+        local ch = p.Character
+        if ch then
+            for _, name in ipairs({"Team", "TeamId", "TeamName", "Faction", "Side", "Party"}) do
+                local v = ch:GetAttribute(name)
+                if v ~= nil then return tostring(v) end
+                local o = ch:FindFirstChild(name)
+                if o then
+                    if o:IsA("StringValue") or o:IsA("IntValue") or o:IsA("NumberValue") then
+                        return tostring(o.Value)
+                    end
+                end
+            end
+        end
+        local ls = p:FindFirstChild("leaderstats")
+        if ls then
+            for _, name in ipairs({"Team", "TeamId"}) do
+                local o = ls:FindFirstChild(name)
+                if o and (o:IsA("StringValue") or o:IsA("IntValue")) then
+                    return tostring(o.Value)
+                end
+            end
+        end
+        return nil
+    end
+    local a, b = teamKey(LocalPlayer), teamKey(pl)
+    if a ~= nil and b ~= nil then
+        return a == b
+    end
+    -- no team data = treat as enemy in FPS
+    return false
+end
+
+-- world AABB projected box (higher quality than head-foot only)
 local function getBox(char)
-    local head = char:FindFirstChild("Head")
-    local root = char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
-    local foot = char:FindFirstChild("LeftFoot") or char:FindFirstChild("Left Leg") or char:FindFirstChild("LowerTorso")
-    if not root then return nil end
-    local top = head and (head.Position + Vector3.new(0, 0.6, 0)) or (root.Position + Vector3.new(0, 2.5, 0))
-    local bot = foot and (foot.Position - Vector3.new(0, 0.3, 0)) or (root.Position - Vector3.new(0, 2.5, 0))
-    local tx, ty = w2s(top)
-    local bx, by = w2s(bot)
-    if not (tx and bx) then return nil end
-    local h = math.abs(by - ty)
-    if h < 4 then h = 4 end
-    local w = h * 0.45
-    local midX = (tx + bx) * 0.5
-    local minX, maxX = midX - w * 0.5, midX + w * 0.5
-    local minY, maxY = math.min(ty, by), math.max(ty, by)
+    local parts = {}
+    for _, d in ipairs(char:GetChildren()) do
+        if d:IsA("BasePart") and d.Name ~= "HumanoidRootPart" then
+            table.insert(parts, d)
+        end
+    end
+    if #parts == 0 then
+        local root = char:FindFirstChild("HumanoidRootPart")
+        if not root then return nil end
+        parts = {root}
+    end
+    local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
+    local any = false
+    local behind = 0
+    for _, p in ipairs(parts) do
+        local cf, sz = p.CFrame, p.Size
+        for _, ox in ipairs({-0.5, 0.5}) do
+            for _, oy in ipairs({-0.5, 0.5}) do
+                for _, oz in ipairs({-0.5, 0.5}) do
+                    local wp = (cf * CFrame.new(ox * sz.X, oy * sz.Y, oz * sz.Z)).Position
+                    local x, y, z, on = w2s(wp)
+                    if x and z and z > 0 then
+                        any = true
+                        if x < minX then minX = x end
+                        if y < minY then minY = y end
+                        if x > maxX then maxX = x end
+                        if y > maxY then maxY = y end
+                    else
+                        behind = behind + 1
+                    end
+                end
+            end
+        end
+    end
+    if not any then return nil end
+    -- padding
+    local pad = 2
+    minX, minY, maxX, maxY = minX - pad, minY - pad, maxX + pad, maxY + pad
+    if maxX - minX < 6 then local m = (minX+maxX)*0.5; minX, maxX = m-3, m+3 end
+    if maxY - minY < 8 then local m = (minY+maxY)*0.5; minY, maxY = m-4, m+4 end
     return minX, minY, maxX, maxY
 end
 
@@ -2912,67 +2980,267 @@ local BONES_R15 = {
 }
 local BONES_R6 = {
     {"Head","Torso"},
-    {"Torso","Right Arm"},
-    {"Torso","Left Arm"},
-    {"Torso","Right Leg"},
-    {"Torso","Left Leg"},
+    {"Torso","Right Arm"}, {"Torso","Left Arm"},
+    {"Torso","Right Leg"}, {"Torso","Left Leg"},
 }
 
-local function createESPObj(player)
-    local obj = { player = player, box = {}, bones = {} }
-    for i = 1, 4 do obj.box[i] = makeLine(espCfg.BoxColor) end
-    for i = 1, 14 do obj.bones[i] = makeLine(espCfg.BonesColor) end
-    obj.name = makeLabel(espCfg.NameColor, 13, true)
-    obj.dist = makeLabel(espCfg.DistColor, 11, false)
+local function createESPObj(pl)
+    local obj = {
+        pl = pl,
+        box = {}, -- 4 full edges OR 8 corner segs + outlines
+        boxOut = {},
+        bones = {},
+        bonesOut = {},
+        hp = {},
+        hpOut = {},
+        name = makeLabel(13, true),
+        dist = makeLabel(12, false),
+        glow = nil,
+    }
+    for i = 1, 12 do obj.box[i] = makeLine() end
+    for i = 1, 12 do obj.boxOut[i] = makeLine() end
+    for i = 1, 16 do obj.bones[i] = makeLine() end
+    for i = 1, 16 do obj.bonesOut[i] = makeLine() end
+    for i = 1, 2 do obj.hp[i] = makeLine() end
+    for i = 1, 2 do obj.hpOut[i] = makeLine() end
     return obj
 end
 
 local function destroyESPObj(obj)
     if not obj then return end
-    for _, l in ipairs(obj.box or {}) do destroyLine(l) end
-    for _, l in ipairs(obj.bones or {}) do destroyLine(l) end
-    if obj.name then pcall(function() obj.name:Destroy() end) end
-    if obj.dist then pcall(function() obj.dist:Destroy() end) end
-    if obj.bodyGlowTrail then pcall(function() obj.bodyGlowTrail:Destroy() end) end
-    if obj.bodyGlowA0 then pcall(function() obj.bodyGlowA0:Destroy() end) end
-    if obj.bodyGlowA1 then pcall(function() obj.bodyGlowA1:Destroy() end) end
+    for _, t in ipairs({obj.box, obj.boxOut, obj.bones, obj.bonesOut, obj.hp, obj.hpOut}) do
+        for _, l in pairs(t) do destroyLine(l) end
+    end
+    pcall(function() if obj.name then obj.name:Destroy() end end)
+    pcall(function() if obj.dist then obj.dist:Destroy() end end)
+    pcall(function() if obj.glow then obj.glow:Destroy() end end)
 end
 
 local function applyBodyGlow(obj, char)
-    if obj.bodyGlowTrail then pcall(function() obj.bodyGlowTrail:Destroy() end) end
-    if obj.bodyGlowA0 then pcall(function() obj.bodyGlowA0:Destroy() end) end
-    if obj.bodyGlowA1 then pcall(function() obj.bodyGlowA1:Destroy() end) end
-    obj.bodyGlowTrail, obj.bodyGlowA0, obj.bodyGlowA1 = nil, nil, nil
+    pcall(function() if obj.glow then obj.glow:Destroy() end end)
+    obj.glow = nil
     if not espCfg.BodyGlow or not char then return end
-    local root = char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
-    if not root then return end
-    local a0 = Instance.new("Attachment"); a0.Position = Vector3.new(0,1,0); a0.Parent = root
-    local a1 = Instance.new("Attachment"); a1.Position = Vector3.new(0,-1,0); a1.Parent = root
-    local trail = Instance.new("Trail")
-    trail.Attachment0, trail.Attachment1 = a0, a1
-    trail.Color = ColorSequence.new(espCfg.BodyGlowColor)
-    trail.Transparency = NumberSequence.new({
-        NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(1, 1)
-    })
-    trail.Lifetime = 1
-    trail.MinLength = 0.05
-    trail.WidthScale = NumberSequence.new(1, 0)
-    trail.LightEmission = espCfg.BodyGlowNeon and 1 or 0.25
-    trail.FaceCamera = true
-    trail.Parent = root
-    obj.bodyGlowTrail, obj.bodyGlowA0, obj.bodyGlowA1 = trail, a0, a1
+    local hl = Instance.new("Highlight")
+    hl.Name = "OnisenseBodyGlow"
+    hl.Adornee = char
+    hl.FillColor = espCfg.BodyGlowColor
+    hl.OutlineColor = espCfg.BodyGlowColor
+    hl.FillTransparency = espCfg.BodyGlowNeon and 0.55 or 0.75
+    hl.OutlineTransparency = espCfg.BodyGlowNeon and 0 or 0.35
+    hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    hl.Parent = char
+    obj.glow = hl
 end
 
-local function hideObj(obj)
-    for _, l in ipairs(obj.box) do hideLine(l) end
-    for _, l in ipairs(obj.bones) do hideLine(l) end
-    if obj.name then obj.name.Visible = false end
-    if obj.dist then obj.dist.Visible = false end
+local function drawCornerBox(lines, outlines, x1, y1, x2, y2, col, neon)
+    local w, h = x2 - x1, y2 - y1
+    local len = math.clamp(math.min(w, h) * 0.25, 6, 18)
+    local t = neon and 2 or 1
+    local ot = t + 2
+    local black = Color3.new(0,0,0)
+    local segs = {
+        {x1,y1,x1+len,y1}, {x1,y1,x1,y1+len},
+        {x2,y1,x2-len,y1}, {x2,y1,x2,y1+len},
+        {x1,y2,x1+len,y2}, {x1,y2,x1,y2-len},
+        {x2,y2,x2-len,y2}, {x2,y2,x2,y2-len},
+    }
+    for i = 1, 8 do
+        local s = segs[i]
+        setLine(outlines[i], s[1], s[2], s[3], s[4], black, ot, 1)
+        setLine(lines[i], s[1], s[2], s[3], s[4], col, t, 1)
+    end
+    for i = 9, 12 do hideLine(lines[i]) hideLine(outlines[i]) end
+end
+
+local function drawFullBox(lines, outlines, x1, y1, x2, y2, col, neon)
+    local t = neon and 2 or 1
+    local ot = t + 2
+    local black = Color3.new(0,0,0)
+    local segs = {
+        {x1,y1,x2,y1}, {x2,y1,x2,y2}, {x2,y2,x1,y2}, {x1,y2,x1,y1},
+    }
+    for i = 1, 4 do
+        local s = segs[i]
+        setLine(outlines[i], s[1], s[2], s[3], s[4], black, ot, 1)
+        setLine(lines[i], s[1], s[2], s[3], s[4], col, t, 1)
+    end
+    for i = 5, 12 do hideLine(lines[i]) hideLine(outlines[i]) end
+end
+
+local function updateESPObj(obj)
+    local pl = obj.pl
+    local char = pl.Character
+    if not char then
+        for _, t in ipairs({obj.box, obj.boxOut, obj.bones, obj.bonesOut, obj.hp, obj.hpOut}) do
+            for _, l in pairs(t) do hideLine(l) end
+        end
+        obj.name.Visible = false
+        obj.dist.Visible = false
+        return
+    end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    local root = char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Torso") or char:FindFirstChild("UpperTorso")
+    if not root or (hum and hum.Health <= 0) then
+        for _, t in ipairs({obj.box, obj.boxOut, obj.bones, obj.bonesOut, obj.hp, obj.hpOut}) do
+            for _, l in pairs(t) do hideLine(l) end
+        end
+        obj.name.Visible = false
+        obj.dist.Visible = false
+        return
+    end
+
+    local ally = isAllyPlayer(pl)
+    if espCfg.TeamCheck then
+        if ally and not espCfg.ShowAlly then
+            for _, t in ipairs({obj.box, obj.boxOut, obj.bones, obj.bonesOut, obj.hp, obj.hpOut}) do
+                for _, l in pairs(t) do hideLine(l) end
+            end
+            obj.name.Visible = false
+            obj.dist.Visible = false
+            return
+        end
+        if (not ally) and not espCfg.ShowEnemy then
+            for _, t in ipairs({obj.box, obj.boxOut, obj.bones, obj.bonesOut, obj.hp, obj.hpOut}) do
+                for _, l in pairs(t) do hideLine(l) end
+            end
+            obj.name.Visible = false
+            obj.dist.Visible = false
+            return
+        end
+    end
+
+    local colBox = ally and espCfg.AllyBoxColor or espCfg.BoxColor
+    local colBones = ally and espCfg.AllyBonesColor or espCfg.BonesColor
+    local colName = ally and espCfg.AllyNameColor or espCfg.NameColor
+    local colDist = ally and espCfg.AllyDistColor or espCfg.DistColor
+    local colGlow = ally and espCfg.AllyGlowColor or espCfg.BodyGlowColor
+
+    local x1, y1, x2, y2 = getBox(char)
+
+    if espCfg.Box and x1 then
+        if espCfg.CornerBox then
+            drawCornerBox(obj.box, obj.boxOut, x1, y1, x2, y2, colBox, espCfg.BoxNeon)
+        else
+            drawFullBox(obj.box, obj.boxOut, x1, y1, x2, y2, colBox, espCfg.BoxNeon)
+        end
+    else
+        for _, l in pairs(obj.box) do hideLine(l) end
+        for _, l in pairs(obj.boxOut) do hideLine(l) end
+    end
+
+    -- health bar
+    if espCfg.HealthBar and x1 and hum then
+        local ratio = math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
+        local bh = (y2 - y1) * ratio
+        local hx = x1 - 5
+        local col = Color3.fromRGB(
+            math.floor(255 * (1 - ratio)),
+            math.floor(255 * ratio),
+            40
+        )
+        setLine(obj.hpOut[1], hx, y1, hx, y2, Color3.new(0,0,0), 4, 1)
+        setLine(obj.hp[1], hx, y2 - bh, hx, y2, col, 2, 1)
+        hideLine(obj.hp[2]) hideLine(obj.hpOut[2])
+    else
+        for _, l in pairs(obj.hp) do hideLine(l) end
+        for _, l in pairs(obj.hpOut) do hideLine(l) end
+    end
+
+    -- bones
+    if espCfg.Bones then
+        local isR15 = char:FindFirstChild("UpperTorso") ~= nil
+        local pairsList = isR15 and BONES_R15 or BONES_R6
+        local bi = 1
+        local t = espCfg.BonesNeon and 2 or 1
+        for _, pair in ipairs(pairsList) do
+            local a = char:FindFirstChild(pair[1])
+            local b = char:FindFirstChild(pair[2])
+            if a and b and a:IsA("BasePart") and b:IsA("BasePart") then
+                local ax, ay = w2s(a.Position)
+                local bx, by = w2s(b.Position)
+                if ax and bx then
+                    setLine(obj.bonesOut[bi], ax, ay, bx, by, Color3.new(0,0,0), t + 2, 1)
+                    setLine(obj.bones[bi], ax, ay, bx, by, colBones, t, 1)
+                else
+                    hideLine(obj.bones[bi]) hideLine(obj.bonesOut[bi])
+                end
+            else
+                hideLine(obj.bones[bi]) hideLine(obj.bonesOut[bi])
+            end
+            bi = bi + 1
+        end
+        for i = bi, #obj.bones do hideLine(obj.bones[i]) hideLine(obj.bonesOut[i]) end
+    else
+        for _, l in pairs(obj.bones) do hideLine(l) end
+        for _, l in pairs(obj.bonesOut) do hideLine(l) end
+    end
+
+    local myRoot = LocalPlayer.Character and (LocalPlayer.Character:FindFirstChild("HumanoidRootPart") or LocalPlayer.Character:FindFirstChild("Torso"))
+    local dist = myRoot and (myRoot.Position - root.Position).Magnitude or 0
+
+    -- name at HEAD only (must be on-screen) — avoids center pile-up
+    local head = char:FindFirstChild("Head")
+    local hx, hy, hz, headOn = nil, nil, nil, false
+    if head then
+        hx, hy, hz, headOn = w2s(head.Position)
+    end
+
+    obj._nameY = nil
+    obj._nameX = nil
+    obj._distY = nil
+    obj._distX = nil
+    obj._colName = colName
+    obj._colDist = colDist
+    obj._distVal = dist
+
+    if espCfg.Name and hx and headOn and hz and hz > 0 then
+        local nm = pl.DisplayName
+        if not nm or nm == "" then nm = pl.Name end
+        obj.name.Text = nm
+        obj.name.TextColor3 = colName
+        obj.name.TextStrokeTransparency = 0.15
+        obj.name.TextSize = 12
+        obj.name.AnchorPoint = Vector2.new(0.5, 1)
+        obj._nameX = hx
+        obj._nameY = hy - 8
+        obj.name.Visible = true
+    else
+        obj.name.Visible = false
+        obj.name.Text = ""
+    end
+
+    if espCfg.Distance and x1 and y2 then
+        obj.dist.Text = string.format("%dm", math.floor(dist + 0.5))
+        obj.dist.TextColor3 = colDist
+        obj.dist.TextStrokeTransparency = 0.15
+        obj.dist.TextSize = 11
+        obj.dist.AnchorPoint = Vector2.new(0.5, 0)
+        obj._distX = (x1 + x2) * 0.5
+        obj._distY = y2 + 2
+        obj.dist.Visible = true
+    else
+        obj.dist.Visible = false
+        obj.dist.Text = ""
+    end
+
+    if obj.glow then
+        obj.glow.FillColor = colGlow
+        obj.glow.OutlineColor = colGlow
+    end
+end
+
+function ESP.Disable()
+    if ESP.conn then pcall(function() ESP.conn:Disconnect() end) ESP.conn = nil end
+    if ESP.addConn then pcall(function() ESP.addConn:Disconnect() end) ESP.addConn = nil end
+    if ESP.remConn then pcall(function() ESP.remConn:Disconnect() end) ESP.remConn = nil end
+    for pl, obj in pairs(ESP.objects) do
+        destroyESPObj(obj)
+    end
+    ESP.objects = {}
 end
 
 function ESP.Enable()
     ESP.Disable()
-
     local function track(pl)
         if pl == LocalPlayer then return end
         if ESP.objects[pl] then return end
@@ -2984,108 +3252,43 @@ function ESP.Enable()
             if ESP.objects[pl] then applyBodyGlow(ESP.objects[pl], char) end
         end)
     end
-
     for _, pl in ipairs(Players:GetPlayers()) do track(pl) end
     ESP.addConn = Players.PlayerAdded:Connect(track)
     ESP.remConn = Players.PlayerRemoving:Connect(function(pl)
         if ESP.objects[pl] then destroyESPObj(ESP.objects[pl]) end
         ESP.objects[pl] = nil
     end)
-
-    local espFrame = 0
     ESP.conn = RunService.RenderStepped:Connect(function()
-        espFrame = espFrame + 1
-        if espFrame % 2 == 1 then return end -- half rate for FPS
-        local localChar = LocalPlayer.Character
-        local localRoot = localChar and (
-            localChar:FindFirstChild("HumanoidRootPart")
-            or localChar:FindFirstChild("UpperTorso")
-            or localChar:FindFirstChild("Torso")
-        )
-        local localPos = localRoot and localRoot.Position or Vector3.zero
-
-        for pl, obj in pairs(ESP.objects) do
-            local char = pl.Character
-            if not (char and char.Parent) then
-                hideObj(obj)
-            else
-                local root = char:FindFirstChild("HumanoidRootPart")
-                    or char:FindFirstChild("UpperTorso")
-                    or char:FindFirstChild("Torso")
-                if not root then
-                    hideObj(obj)
-                else
-                    local rx, ry = w2s(root.Position)
-                    if not rx then
-                        hideObj(obj)
-                    else
-                        local dist = (localPos - root.Position).Magnitude
-                        local thickBox = espCfg.BoxNeon and 2 or 1
-                        local thickBone = espCfg.BonesNeon and 2 or 1
-
-                        if espCfg.Box then
-                            local x1,y1,x2,y2 = getBox(char)
-                            if x1 then
-                                setLine(obj.box[1], x1,y1, x2,y1, espCfg.BoxColor, thickBox)
-                                setLine(obj.box[2], x1,y2, x2,y2, espCfg.BoxColor, thickBox)
-                                setLine(obj.box[3], x1,y1, x1,y2, espCfg.BoxColor, thickBox)
-                                setLine(obj.box[4], x2,y1, x2,y2, espCfg.BoxColor, thickBox)
-                            else
-                                for _, l in ipairs(obj.box) do hideLine(l) end
-                            end
-                        else
-                            for _, l in ipairs(obj.box) do hideLine(l) end
-                        end
-
-                        if espCfg.Bones then
-                            local pairsList = char:FindFirstChild("UpperTorso") and BONES_R15 or BONES_R6
-                            local used = 0
-                            for _, pair in ipairs(pairsList) do
-                                local a = char:FindFirstChild(pair[1])
-                                local b = char:FindFirstChild(pair[2])
-                                if a and b and a:IsA("BasePart") and b:IsA("BasePart") then
-                                    local ax, ay = w2s(a.Position)
-                                    local bx, by = w2s(b.Position)
-                                    if ax and bx then
-                                        used = used + 1
-                                        setLine(obj.bones[used], ax, ay, bx, by, espCfg.BonesColor, thickBone)
-                                    end
-                                end
-                            end
-                            for i = used + 1, #obj.bones do hideLine(obj.bones[i]) end
-                        else
-                            for _, l in ipairs(obj.bones) do hideLine(l) end
-                        end
-
-                        if espCfg.Name then
-                            local x1,y1,x2,y2 = getBox(char)
-                            if x1 then
-                                obj.name.Text = (pl.DisplayName and pl.DisplayName ~= "" and pl.DisplayName) or pl.Name
-                                obj.name.TextColor3 = espCfg.NameColor
-                                obj.name.Position = UDim2.new(0, (x1+x2)*0.5, 0, y1 - 12)
-                                obj.name.Visible = true
-                            else
-                                obj.name.Visible = false
-                            end
-                        else
-                            obj.name.Visible = false
-                        end
-
-                        if espCfg.Distance then
-                            local x1,y1,x2,y2 = getBox(char)
-                            if x1 then
-                                obj.dist.Text = string.format("[%d]", math.floor(dist + 0.5))
-                                obj.dist.TextColor3 = espCfg.DistColor
-                                obj.dist.Position = UDim2.new(0, (x1+x2)*0.5, 0, y2 + 12)
-                                obj.dist.Visible = true
-                            else
-                                obj.dist.Visible = false
-                            end
-                        else
-                            obj.dist.Visible = false
-                        end
+        for _, obj in pairs(ESP.objects) do
+            updateESPObj(obj)
+        end
+        -- resolve stacked name labels (push down when too close on screen)
+        local names = {}
+        for _, obj in pairs(ESP.objects) do
+            if obj.name and obj.name.Visible and obj._nameX and obj._nameY then
+                table.insert(names, obj)
+            end
+        end
+        table.sort(names, function(a, b)
+            return (a._distVal or 0) < (b._distVal or 0)
+        end)
+        for i = 1, #names do
+            local o = names[i]
+            local y = o._nameY
+            for j = 1, i - 1 do
+                local p = names[j]
+                if math.abs((p._nameX or 0) - (o._nameX or 0)) < 90 then
+                    if math.abs((p._drawNameY or p._nameY) - y) < 14 then
+                        y = (p._drawNameY or p._nameY) + 14
                     end
                 end
+            end
+            o._drawNameY = y
+            o.name.Position = UDim2.new(0, o._nameX, 0, y)
+        end
+        for _, obj in pairs(ESP.objects) do
+            if obj.dist and obj.dist.Visible and obj._distX and obj._distY then
+                obj.dist.Position = UDim2.new(0, obj._distX, 0, obj._distY)
             end
         end
     end)
@@ -3093,134 +3296,42 @@ function ESP.Enable()
     print("[Onisense] ESP ON", HAS_DRAWING and "(Drawing)" or "(GUI)")
 end
 
-function ESP.Disable()
-    if ESP.conn then pcall(function() ESP.conn:Disconnect() end) ESP.conn = nil end
-    if ESP.addConn then pcall(function() ESP.addConn:Disconnect() end) ESP.addConn = nil end
-    if ESP.remConn then pcall(function() ESP.remConn:Disconnect() end) ESP.remConn = nil end
-    for pl, obj in pairs(ESP.objects) do destroyESPObj(obj) end
-    ESP.objects = {}
-end
-
-function ESP.RefreshBodyGlow()
+function ESP.SetBox(v) espCfg.Box = v end
+function ESP.SetBones(v) espCfg.Bones = v end
+function ESP.SetName(v) espCfg.Name = v end
+function ESP.SetDistance(v) espCfg.Distance = v end
+function ESP.SetBodyGlow(v)
+    espCfg.BodyGlow = v
     for pl, obj in pairs(ESP.objects) do
-        if pl.Character then applyBodyGlow(obj, pl.Character) end
+        applyBodyGlow(obj, pl.Character)
     end
 end
-
-function ESP.RefreshBodyGlowColor()
-    for _, obj in pairs(ESP.objects) do
-        if obj.bodyGlowTrail then
-            pcall(function()
-                obj.bodyGlowTrail.Color = ColorSequence.new(espCfg.BodyGlowColor)
-                obj.bodyGlowTrail.LightEmission = espCfg.BodyGlowNeon and 1 or 0.25
-            end)
+function ESP.SetHealthBar(v) espCfg.HealthBar = v end
+function ESP.SetCornerBox(v) espCfg.CornerBox = v end
+function ESP.SetBoxColor(c) espCfg.BoxColor = c end
+function ESP.SetBonesColor(c) espCfg.BonesColor = c end
+function ESP.SetNameColor(c) espCfg.NameColor = c end
+function ESP.SetDistColor(c) espCfg.DistColor = c end
+function ESP.SetBodyGlowColor(c)
+    espCfg.BodyGlowColor = c
+    for pl, obj in pairs(ESP.objects) do
+        if obj.glow then
+            obj.glow.FillColor = c
+            obj.glow.OutlineColor = c
         end
     end
 end
-
---  ESP UI
--- ============================================================
-do
-    local page = tabESP.page
-
-    -- helper: neon toggle row (small checkbox with label)
-    local function neonToggle(sectBody, label, getVal, setVal)
-        local frame = new("Frame", {Size=UDim2.new(1,0,0,18), BackgroundTransparency=1}, sectBody)
-        local box = new("TextButton", {
-            Size=UDim2.new(0,10,0,10), Position=UDim2.new(0,0,0.5,-5),
-            BackgroundColor3 = getVal() and Color3.fromRGB(0,200,255) or Color3.fromRGB(24,24,24),
-            Text="", AutoButtonColor=false, BorderSizePixel=0,
-        }, frame)
-        corner(0, box)
-        stroke(1, Color3.fromRGB(50,50,50), box)
-        new("TextLabel", {
-            Size=UDim2.new(1,-16,1,0), Position=UDim2.new(0,14,0,0), BackgroundTransparency=1,
-            Text=label, Font=Enum.Font.Gotham, TextSize=11,
-            TextColor3=Color3.fromRGB(100,180,255), TextXAlignment=Enum.TextXAlignment.Left,
-        }, frame)
-        box.MouseButton1Click:Connect(function()
-            local v = not getVal()
-            setVal(v)
-            box.BackgroundColor3 = v and Color3.fromRGB(0,200,255) or Color3.fromRGB(24,24,24)
-        end)
-    end
-
-    -- Master toggle
-    local sMaster = createSection(page, "ESP Master", 0.95)
-    local espEnabled = false
-    sMaster:Toggle({Name="Enable ESP", Default=false, Callback=function(v)
-        espEnabled = v
-        if v then
-            ESP.Enable()
-        else
-            ESP.Disable()
+function ESP.SetBoxNeon(v) espCfg.BoxNeon = v end
+function ESP.SetBonesNeon(v) espCfg.BonesNeon = v end
+function ESP.SetBodyGlowNeon(v)
+    espCfg.BodyGlowNeon = v
+    for pl, obj in pairs(ESP.objects) do
+        if obj.glow then
+            obj.glow.FillTransparency = v and 0.55 or 0.75
+            obj.glow.OutlineTransparency = v and 0 or 0.35
         end
-    end})
-
-    -- Box
-    local sBox = createSection(page, "Box ESP", 0.48)
-    sBox:Toggle({Name="Box", Default=false, Callback=function(v)
-        espCfg.Box = v
-    end})
-    sBox:ColorPicker({Name="  Box Color", Default=Color3.fromRGB(255,255,255), Callback=function(c)
-        espCfg.BoxColor = c
-    end})
-    neonToggle(sBox.body, "  Neon (glow)",
-        function() return espCfg.BoxNeon end,
-        function(v)
-            espCfg.BoxNeon = v
-            -- box lines don't use neon themselves (they're 2D frames),
-            -- but flag stored for future use
-        end)
-
-    -- Bones
-    local sBones = createSection(page, "Bones ESP", 0.48)
-    sBones:Toggle({Name="Bones", Default=false, Callback=function(v)
-        espCfg.Bones = v
-    end})
-    sBones:ColorPicker({Name="  Bones Color", Default=WHITE, Callback=function(c)
-        espCfg.BonesColor = c
-    end})
-    neonToggle(sBones.body, "  Neon (glow)",
-        function() return espCfg.BonesNeon end,
-        function(v) espCfg.BonesNeon = v end)
-
-    -- Name
-    local sName = createSection(page, "Name ESP", 0.48)
-    sName:Toggle({Name="Name", Default=false, Callback=function(v)
-        espCfg.Name = v
-    end})
-    sName:ColorPicker({Name="  Name Color", Default=Color3.fromRGB(255,255,255), Callback=function(c)
-        espCfg.NameColor = c
-    end})
-
-    -- Distance
-    local sDist = createSection(page, "Distance ESP", 0.48)
-    sDist:Toggle({Name="Distance", Default=false, Callback=function(v)
-        espCfg.Distance = v
-    end})
-    sDist:ColorPicker({Name="  Dist Color", Default=WHITE, Callback=function(c)
-        espCfg.DistColor = c
-    end})
-
-    -- Body Glow (trail on other players)
-    local sBodyG = createSection(page, "Body Glow (Others)", 0.48)
-    sBodyG:Toggle({Name="Body Glow", Default=false, Callback=function(v)
-        espCfg.BodyGlow = v
-        ESP.RefreshBodyGlow()
-    end})
-    sBodyG:ColorPicker({Name="  Glow Color", Default=Color3.fromRGB(255,255,255), Callback=function(c)
-        espCfg.BodyGlowColor = c
-        ESP.RefreshBodyGlowColor()
-    end})
-    neonToggle(sBodyG.body, "  Neon (bright glow)",
-        function() return espCfg.BodyGlowNeon end,
-        function(v)
-            espCfg.BodyGlowNeon = v
-            ESP.RefreshBodyGlowColor()
-        end)
+    end
 end
-
 
 -- ============================================================
 --  SHADER ENGINE (pshade-style lighting, no external UI)
@@ -3882,6 +3993,574 @@ do
 end
 
 
+
+-- ============================================================
+--  EXTRA FX PACK
+-- ============================================================
+local ExtraFX = {
+    afterimage=false, footsteps=false, weaponGlow=false, vignette=false,
+    ring=false, shoulder=false, hitFX=false,
+    jumpFX=false, lowHP=false, muzzle=false, killNotif=false, adsVig=false,
+    conns={}, folder=nil, vigGui=nil, adsGui=nil, hpGui=nil, notifGui=nil,
+    ringPart=nil, shoulderParts={}, glowHL={}, muzzleParts={},
+}
+
+local function extraFolder()
+    if ExtraFX.folder and ExtraFX.folder.Parent then return ExtraFX.folder end
+    local f = Instance.new("Folder")
+    f.Name = "OnisenseExtraFX"
+    f.Parent = workspace
+    ExtraFX.folder = f
+    return f
+end
+
+function ExtraFX.StopAll()
+    ExtraFX.afterimage=false; ExtraFX.footsteps=false; ExtraFX.weaponGlow=false
+    ExtraFX.vignette=false; ExtraFX.ring=false; ExtraFX.shoulder=false; ExtraFX.hitFX=false
+    ExtraFX.jumpFX=false; ExtraFX.lowHP=false; ExtraFX.muzzle=false; ExtraFX.killNotif=false; ExtraFX.adsVig=false
+    for _,c in pairs(ExtraFX.conns) do pcall(function() c:Disconnect() end) end
+    ExtraFX.conns = {}
+    for _,k in ipairs({"vigGui","adsGui","hpGui","notifGui"}) do
+        if ExtraFX[k] then pcall(function() ExtraFX[k]:Destroy() end) ExtraFX[k]=nil end
+    end
+    if ExtraFX.ringPart then pcall(function() ExtraFX.ringPart:Destroy() end) ExtraFX.ringPart=nil end
+    for _,p in pairs(ExtraFX.shoulderParts) do pcall(function() p:Destroy() end) end
+    ExtraFX.shoulderParts = {}
+    for _,h in pairs(ExtraFX.glowHL) do pcall(function() h:Destroy() end) end
+    ExtraFX.glowHL = {}
+    for _,p in pairs(ExtraFX.muzzleParts or {}) do pcall(function() p:Destroy() end) end
+    ExtraFX.muzzleParts = {}
+    if ExtraFX.folder then pcall(function() ExtraFX.folder:Destroy() end) ExtraFX.folder=nil end
+end
+
+function ExtraFX.SetAfterimage(on) ExtraFX.afterimage = not not on end
+function ExtraFX.SetFootsteps(on) ExtraFX.footsteps = not not on end
+function ExtraFX.SetWeaponGlow(on)
+    ExtraFX.weaponGlow = not not on
+    if not on then
+        for _,h in pairs(ExtraFX.glowHL) do pcall(function() h:Destroy() end) end
+        ExtraFX.glowHL = {}
+    end
+end
+function ExtraFX.SetVignette(on)
+    ExtraFX.vignette = not not on
+    if not on then
+        if ExtraFX.vigGui then pcall(function() ExtraFX.vigGui:Destroy() end) ExtraFX.vigGui=nil end
+        return
+    end
+    if ExtraFX.vigGui then return end
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "OnisenseVignette"
+    gui.DisplayOrder = 50
+    gui.IgnoreGuiInset = true
+    gui.ResetOnSpawn = false
+    pcall(function()
+        if gethui then gui.Parent = gethui() else gui.Parent = game:GetService("CoreGui") end
+    end)
+    if not gui.Parent then gui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+    ExtraFX.vigGui = gui
+    local img = Instance.new("ImageLabel")
+    img.BackgroundTransparency = 1
+    img.Size = UDim2.fromScale(1,1)
+    img.Image = "rbxassetid://4576475443"
+    img.ImageColor3 = Color3.new(0,0,0)
+    img.ImageTransparency = 0.25
+    img.ScaleType = Enum.ScaleType.Stretch
+    img.Parent = gui
+end
+function ExtraFX.SetRing(on)
+    ExtraFX.ring = not not on
+    if not on and ExtraFX.ringPart then pcall(function() ExtraFX.ringPart:Destroy() end) ExtraFX.ringPart=nil end
+end
+function ExtraFX.SetShoulder(on)
+    ExtraFX.shoulder = not not on
+    if not on then
+        for _,p in pairs(ExtraFX.shoulderParts) do pcall(function() p:Destroy() end) end
+        ExtraFX.shoulderParts = {}
+    end
+end
+function ExtraFX.SetHitFX(on) ExtraFX.hitFX = not not on end
+
+local function spawnAfterimage(char)
+    local folder = extraFolder()
+    local cloneFolder = Instance.new("Folder")
+    cloneFolder.Parent = folder
+    for _, part in ipairs(char:GetDescendants()) do
+        if part:IsA("BasePart") and part.Transparency < 1 and part.Name ~= "HumanoidRootPart" then
+            local p = Instance.new("Part")
+            p.Size = part.Size
+            p.CFrame = part.CFrame
+            p.Anchored = true
+            p.CanCollide = false
+            p.CanQuery = false
+            p.CanTouch = false
+            p.CastShadow = false
+            p.Material = Enum.Material.ForceField
+            p.Color = _G.ONI_AfterColor or Color3.new(1,1,1)
+            p.Transparency = 0.55
+            p.Parent = cloneFolder
+        end
+    end
+    task.delay(0.35, function() pcall(function() cloneFolder:Destroy() end) end)
+end
+
+local function ensureRing(char)
+    if ExtraFX.ringPart and ExtraFX.ringPart.Parent then return ExtraFX.ringPart end
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+    local ring = Instance.new("Part")
+    ring.Name = "OniRing"
+    ring.Shape = Enum.PartType.Cylinder
+    ring.Size = Vector3.new(0.15, 5.5, 5.5)
+    ring.Material = Enum.Material.Neon
+    ring.Color = _G.ONI_RingColor or Color3.new(1,1,1)
+    ring.Transparency = 0.35
+    ring.CanCollide = false
+    ring.CanQuery = false
+    ring.CanTouch = false
+    ring.Massless = true
+    ring.CastShadow = false
+    ring.Parent = extraFolder()
+    local w = Instance.new("Weld")
+    w.Part0 = hrp
+    w.Part1 = ring
+    w.C0 = CFrame.new(0, -2.9, 0) * CFrame.Angles(0, 0, math.rad(90))
+    w.Parent = ring
+    ExtraFX.ringPart = ring
+    return ring
+end
+
+local function ensureShoulder(char)
+    if #ExtraFX.shoulderParts > 0 then return end
+    local torso = char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
+    if not torso then return end
+    for _, side in ipairs({-1, 1}) do
+        local att = Instance.new("Attachment")
+        att.Position = Vector3.new(side * 0.9, 0.6, 0.1)
+        att.Parent = torso
+        local pe = Instance.new("ParticleEmitter")
+        pe.Texture = "rbxasset://textures/particles/smoke_main.dds"
+        pe.Rate = 12
+        pe.Lifetime = NumberRange.new(0.6, 1.2)
+        pe.Speed = NumberRange.new(0.4, 1.2)
+        pe.SpreadAngle = Vector2.new(15, 15)
+        pe.Size = NumberSequence.new({NumberSequenceKeypoint.new(0,0.3), NumberSequenceKeypoint.new(1,1.2)})
+        pe.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0,0.3), NumberSequenceKeypoint.new(1,1)})
+        pe.Color = ColorSequence.new(_G.ONI_ShoulderColor or Color3.new(1,1,1))
+        pe.LightEmission = 0.4
+        pe.Parent = att
+        table.insert(ExtraFX.shoulderParts, att)
+    end
+end
+
+local function updateWeaponGlow(char)
+    for _,h in pairs(ExtraFX.glowHL) do pcall(function() h:Destroy() end) end
+    ExtraFX.glowHL = {}
+    if not ExtraFX.weaponGlow or not char then return end
+    for _, tool in ipairs(char:GetChildren()) do
+        if tool:IsA("Tool") then
+            for _, p in ipairs(tool:GetDescendants()) do
+                if p:IsA("BasePart") then
+                    local hl = Instance.new("Highlight")
+                    hl.FillColor = _G.ONI_WeaponGlowColor or Color3.new(1,1,1)
+                    hl.OutlineColor = hl.FillColor
+                    hl.FillTransparency = 0.7
+                    hl.OutlineTransparency = 0.2
+                    hl.Adornee = p
+                    hl.Parent = p
+                    table.insert(ExtraFX.glowHL, hl)
+                end
+            end
+        end
+    end
+end
+
+local function hitBurst(pos, col)
+    local p = Instance.new("Part")
+    p.Anchored = true
+    p.CanCollide = false
+    p.Transparency = 1
+    p.Size = Vector3.new(0.2,0.2,0.2)
+    p.Position = pos
+    p.Parent = extraFolder()
+    local att = Instance.new("Attachment")
+    att.Parent = p
+    local pe = Instance.new("ParticleEmitter")
+    pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+    pe.Rate = 0
+    pe.Lifetime = NumberRange.new(0.25, 0.5)
+    pe.Speed = NumberRange.new(6, 14)
+    pe.Size = NumberSequence.new(0.2, 0)
+    pe.Color = ColorSequence.new(col or Color3.new(1,1,1))
+    pe.LightEmission = 1
+    pe.SpreadAngle = Vector2.new(180, 180)
+    pe.Parent = att
+    pe:Emit(18)
+    task.delay(0.6, function() pcall(function() p:Destroy() end) end)
+end
+
+do
+    local lastAI, lastStep = 0, 0
+    local conn = RunService.Heartbeat:Connect(function()
+        local char = LocalPlayer.Character
+        if not char then return end
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        local now = os.clock()
+        if ExtraFX.afterimage and hrp and hum and hum.MoveDirection.Magnitude > 0.1 and now - lastAI > 0.12 then
+            lastAI = now
+            spawnAfterimage(char)
+        end
+        if ExtraFX.footsteps and hrp and hum then
+            if hrp.AssemblyLinearVelocity.Magnitude > 6 and now - lastStep > 0.28 then
+                lastStep = now
+                local p = Instance.new("Part")
+                p.Anchored = true
+                p.CanCollide = false
+                p.Transparency = 1
+                p.Size = Vector3.new(0.1,0.1,0.1)
+                p.CFrame = hrp.CFrame * CFrame.new(0, -2.5, 0)
+                p.Parent = extraFolder()
+                local att = Instance.new("Attachment")
+                att.Parent = p
+                local pe = Instance.new("ParticleEmitter")
+                pe.Texture = "rbxasset://textures/particles/smoke_main.dds"
+                pe.Rate = 0
+                pe.Lifetime = NumberRange.new(0.3, 0.6)
+                pe.Speed = NumberRange.new(0.5, 1.5)
+                pe.Size = NumberSequence.new(0.8, 0)
+                pe.Color = ColorSequence.new(_G.ONI_StepColor or Color3.new(1,1,1))
+                pe.Transparency = NumberSequence.new(0.3, 1)
+                pe.Parent = att
+                pe:Emit(4)
+                task.delay(0.7, function() pcall(function() p:Destroy() end) end)
+            end
+        end
+        if ExtraFX.ring then
+            local r = ensureRing(char)
+            if r then r.Color = _G.ONI_RingColor or Color3.new(1,1,1) end
+        end
+        if ExtraFX.shoulder then ensureShoulder(char) end
+        if ExtraFX.weaponGlow and (now % 1) < 0.03 then updateWeaponGlow(char) end
+    end)
+    table.insert(ExtraFX.conns, conn)
+    table.insert(_G.OnisenseConn, conn)
+
+    local clickConn = UserInputService.InputBegan:Connect(function(inp, gpe)
+        if gpe or not ExtraFX.hitFX then return end
+        if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+            local mouse = LocalPlayer:GetMouse()
+            if mouse and mouse.Hit then
+                hitBurst(mouse.Hit.Position, _G.ONI_HitColor or Color3.new(1,1,1))
+            end
+        end
+    end)
+    table.insert(ExtraFX.conns, clickConn)
+    table.insert(_G.OnisenseConn, clickConn)
+
+    LocalPlayer.CharacterAdded:Connect(function()
+        ExtraFX.ringPart = nil
+        ExtraFX.shoulderParts = {}
+        ExtraFX.glowHL = {}
+    end)
+end
+
+function ExtraFX.ApplyAuraPreset(name)
+    local presets = {
+        white = Color3.fromRGB(255,255,255),
+        red = Color3.fromRGB(220,40,50),
+        black = Color3.fromRGB(30,30,30),
+    }
+    local c = presets[name] or presets.white
+    _G.ONI_AuraColor = c
+    _G.ONI_RingColor = c
+    _G.ONI_ShoulderColor = c
+    _G.ONI_AfterColor = c
+    if state.loaded then pcall(function() AuraEngine.SetColor(c) end) end
+end
+
+
+function ExtraFX.SetJumpFX(on) ExtraFX.jumpFX = not not on end
+function ExtraFX.SetLowHP(on)
+    ExtraFX.lowHP = not not on
+    if not on and ExtraFX.hpGui then pcall(function() ExtraFX.hpGui:Destroy() end) ExtraFX.hpGui=nil end
+end
+function ExtraFX.SetMuzzle(on)
+    ExtraFX.muzzle = not not on
+    if not on then
+        for _,p in pairs(ExtraFX.muzzleParts or {}) do pcall(function() p:Destroy() end) end
+        ExtraFX.muzzleParts = {}
+    end
+end
+function ExtraFX.SetKillNotif(on)
+    ExtraFX.killNotif = not not on
+    if not on and ExtraFX.notifGui then pcall(function() ExtraFX.notifGui:Destroy() end) ExtraFX.notifGui=nil end
+end
+function ExtraFX.SetAdsVig(on)
+    ExtraFX.adsVig = not not on
+    if not on and ExtraFX.adsGui then pcall(function() ExtraFX.adsGui:Destroy() end) ExtraFX.adsGui=nil end
+end
+
+local function ensureOverlay(guiKey, name, order)
+    if ExtraFX[guiKey] and ExtraFX[guiKey].Parent then return ExtraFX[guiKey] end
+    local gui = Instance.new("ScreenGui")
+    gui.Name = name
+    gui.DisplayOrder = order or 60
+    gui.IgnoreGuiInset = true
+    gui.ResetOnSpawn = false
+    pcall(function()
+        if gethui then gui.Parent = gethui() else gui.Parent = game:GetService("CoreGui") end
+    end)
+    if not gui.Parent then gui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+    ExtraFX[guiKey] = gui
+    return gui
+end
+
+function ExtraFX.Notify(text, color)
+    local gui = ensureOverlay("notifGui", "OnisenseNotif", 80)
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(0, 320, 0, 28)
+    lbl.Position = UDim2.new(0.5, -160, 0.12, 0)
+    lbl.BackgroundColor3 = Color3.fromRGB(10,10,10)
+    lbl.BackgroundTransparency = 0.25
+    lbl.BorderSizePixel = 0
+    lbl.Text = text
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextSize = 14
+    lbl.TextColor3 = color or Color3.fromRGB(255,80,90)
+    lbl.Parent = gui
+    task.delay(1.6, function()
+        pcall(function()
+            TweenService:Create(lbl, TweenInfo.new(0.25), {TextTransparency=1, BackgroundTransparency=1}):Play()
+        end)
+        task.delay(0.3, function() pcall(function() lbl:Destroy() end) end)
+    end)
+end
+
+local function landBurst(hrp)
+    local p = Instance.new("Part")
+    p.Anchored = true
+    p.CanCollide = false
+    p.Transparency = 1
+    p.Size = Vector3.new(0.2,0.2,0.2)
+    p.CFrame = hrp.CFrame * CFrame.new(0, -2.6, 0)
+    p.Parent = extraFolder()
+    local att = Instance.new("Attachment")
+    att.Parent = p
+    local pe = Instance.new("ParticleEmitter")
+    pe.Texture = "rbxasset://textures/particles/smoke_main.dds"
+    pe.Rate = 0
+    pe.Lifetime = NumberRange.new(0.35, 0.7)
+    pe.Speed = NumberRange.new(2, 5)
+    pe.SpreadAngle = Vector2.new(180, 20)
+    pe.Size = NumberSequence.new(1.2, 0)
+    pe.Color = ColorSequence.new(_G.ONI_JumpColor or Color3.new(1,1,1))
+    pe.Transparency = NumberSequence.new(0.2, 1)
+    pe.Parent = att
+    pe:Emit(10)
+    local ring = Instance.new("Part")
+    ring.Shape = Enum.PartType.Cylinder
+    ring.Size = Vector3.new(0.12, 1, 1)
+    ring.Material = Enum.Material.Neon
+    ring.Color = _G.ONI_JumpColor or Color3.new(1,1,1)
+    ring.Transparency = 0.3
+    ring.Anchored = true
+    ring.CanCollide = false
+    ring.CFrame = hrp.CFrame * CFrame.new(0, -2.7, 0) * CFrame.Angles(0, 0, math.rad(90))
+    ring.Parent = extraFolder()
+    task.spawn(function()
+        for i = 1, 8 do
+            ring.Size = Vector3.new(0.12, 1 + i * 0.7, 1 + i * 0.7)
+            ring.Transparency = 0.3 + i * 0.08
+            task.wait(0.03)
+        end
+        pcall(function() ring:Destroy() end)
+        pcall(function() p:Destroy() end)
+    end)
+end
+
+-- low HP / ADS / jump / kill / muzzle loop extension
+do
+    local lastState = "Running"
+    local killHooked = {}
+    local conn = RunService.RenderStepped:Connect(function()
+        local char = LocalPlayer.Character
+        if not char then return end
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+
+        -- low HP vignette
+        if ExtraFX.lowHP and hum then
+            local gui = ensureOverlay("hpGui", "OnisenseLowHP", 55)
+            local img = gui:FindFirstChild("Vig")
+            if not img then
+                img = Instance.new("ImageLabel")
+                img.Name = "Vig"
+                img.BackgroundTransparency = 1
+                img.Size = UDim2.fromScale(1,1)
+                img.Image = "rbxassetid://4576475443"
+                img.ImageColor3 = Color3.fromRGB(180, 0, 20)
+                img.ScaleType = Enum.ScaleType.Stretch
+                img.Parent = gui
+            end
+            local ratio = math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
+            if ratio < 0.35 then
+                img.ImageTransparency = 0.15 + ratio * 1.5
+            else
+                img.ImageTransparency = 1
+            end
+        elseif ExtraFX.hpGui then
+            local img = ExtraFX.hpGui:FindFirstChild("Vig")
+            if img then img.ImageTransparency = 1 end
+        end
+
+        -- ADS vignette (camera zoom heuristic / mouse right)
+        if ExtraFX.adsVig then
+            local gui = ensureOverlay("adsGui", "OnisenseAdsVig", 56)
+            local img = gui:FindFirstChild("Vig")
+            if not img then
+                img = Instance.new("ImageLabel")
+                img.Name = "Vig"
+                img.BackgroundTransparency = 1
+                img.Size = UDim2.fromScale(1,1)
+                img.Image = "rbxassetid://4576475443"
+                img.ImageColor3 = Color3.new(0,0,0)
+                img.ScaleType = Enum.ScaleType.Stretch
+                img.Parent = gui
+            end
+            local ads = UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+            img.ImageTransparency = ads and 0.35 or 1
+        end
+
+        -- jump land detect
+        if ExtraFX.jumpFX and hum and hrp then
+            local st = hum:GetState()
+            if lastState == Enum.HumanoidStateType.Freefall and st == Enum.HumanoidStateType.Landed then
+                landBurst(hrp)
+            elseif lastState == Enum.HumanoidStateType.Freefall and st == Enum.HumanoidStateType.Running then
+                landBurst(hrp)
+            end
+            lastState = st
+        end
+
+        -- muzzle glow on tool
+        if ExtraFX.muzzle then
+            local tool = char:FindFirstChildOfClass("Tool")
+            if tool then
+                local handle = tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart")
+                if handle and not handle:FindFirstChild("OniMuzzle") then
+                    local att = Instance.new("Attachment")
+                    att.Name = "OniMuzzle"
+                    att.Position = Vector3.new(0, 0, -handle.Size.Z * 0.5)
+                    att.Parent = handle
+                    local pe = Instance.new("ParticleEmitter")
+                    pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+                    pe.Rate = 8
+                    pe.Lifetime = NumberRange.new(0.1, 0.25)
+                    pe.Speed = NumberRange.new(0.2, 1)
+                    pe.Size = NumberSequence.new(0.25, 0)
+                    pe.Color = ColorSequence.new(_G.ONI_MuzzleColor or Color3.new(1,1,1))
+                    pe.LightEmission = 1
+                    pe.Parent = att
+                    table.insert(ExtraFX.muzzleParts, att)
+                end
+            end
+        end
+    end)
+    table.insert(ExtraFX.conns, conn)
+    table.insert(_G.OnisenseConn, conn)
+
+    -- kill notifications (local player kills heuristic via humanoid died nearby while looking)
+    local function hookPlayer(pl)
+        if killHooked[pl] then return end
+        killHooked[pl] = true
+        local function hookChar(char)
+            local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5)
+            if not hum then return end
+            hum.Died:Connect(function()
+                if not ExtraFX.killNotif then return end
+                if pl == LocalPlayer then return end
+                local myChar = LocalPlayer.Character
+                local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart")
+                local thrp = char:FindFirstChild("HumanoidRootPart")
+                if myHrp and thrp and (myHrp.Position - thrp.Position).Magnitude < 80 then
+                    ExtraFX.Notify("ELIM  " .. pl.Name, _G.ONI_KillColor or Color3.fromRGB(255, 70, 80))
+                end
+            end)
+        end
+        if pl.Character then hookChar(pl.Character) end
+        pl.CharacterAdded:Connect(hookChar)
+    end
+    for _, pl in ipairs(Players:GetPlayers()) do hookPlayer(pl) end
+    Players.PlayerAdded:Connect(hookPlayer)
+end
+
+-- Oni Sky breathe
+VFX._oniBreath = false
+function VFX.SetOniBreath(on)
+    VFX._oniBreath = not not on
+end
+do
+    local t0 = 0
+    local c = RunService.Heartbeat:Connect(function(dt)
+        if not VFX._oniBreath then return end
+        t0 += dt
+        local atm = game:GetService("Lighting"):FindFirstChild("OnisenseOniSky")
+        if atm then
+            local base = _G.ONI_OniSkyDensity or 0.52
+            atm.Density = base + math.sin(t0 * 0.7) * 0.08
+        end
+    end)
+    table.insert(_G.OnisenseConn, c)
+end
+
+-- Profiles
+function ExtraFX.ApplyProfile(name)
+    if name == "pvp" then
+        ExtraFX.SetAfterimage(true)
+        ExtraFX.SetHitFX(true)
+        ExtraFX.SetKillNotif(true)
+        ExtraFX.SetAdsVig(true)
+        ExtraFX.SetVignette(false)
+        if VFX.StartOniSky then VFX.StartOniSky() VFX.SetOniSkyDensity(0.35) end
+    elseif name == "chill" then
+        ExtraFX.SetAfterimage(false)
+        ExtraFX.SetHitFX(false)
+        ExtraFX.SetKillNotif(false)
+        ExtraFX.SetFootsteps(true)
+        ExtraFX.SetVignette(true)
+        if VFX.StartOniSky then VFX.StartOniSky() VFX.SetOniSkyDensity(0.45) end
+    elseif name == "cinematic" then
+        ExtraFX.SetVignette(true)
+        ExtraFX.SetAfterimage(true)
+        ExtraFX.SetShoulder(true)
+        ExtraFX.SetRing(true)
+        if VFX.StartOniSky then VFX.StartOniSky() VFX.SetOniSkyDensity(0.65) VFX.SetOniBreath(true) end
+        pcall(function() game:GetService("Lighting").ClockTime = 0.5 end)
+    end
+    print("[Onisense] Profile:", name)
+end
+
+-- Watermark modes
+function ExtraFX.SetWatermarkMode(mode)
+    if not WatermarkFrame then return end
+    if mode == "hide" then
+        WatermarkFrame.Visible = false
+    elseif mode == "mini" then
+        WatermarkFrame.Visible = true
+        for _, ch in ipairs(WatermarkFrame:GetChildren()) do
+            if ch:IsA("TextLabel") and ch.Name ~= "WmName" and ch.Text ~= "Onisense" then
+                ch.Visible = false
+            end
+        end
+    else
+        WatermarkFrame.Visible = true
+        for _, ch in ipairs(WatermarkFrame:GetChildren()) do
+            if ch:IsA("TextLabel") then ch.Visible = true end
+        end
+    end
+end
+
 -- ============================================================
 --  CROSSHAIR
 -- ============================================================
@@ -3897,6 +4576,35 @@ Crosshair.text = "Onisense"
 Crosshair.gui = nil
 Crosshair.conn = nil
 Crosshair.fixed = false
+Crosshair.hideDefault = false
+Crosshair._hideConn = nil
+
+function Crosshair.SetHideDefault(on)
+    Crosshair.hideDefault = not not on
+    if Crosshair._hideConn then
+        pcall(function() Crosshair._hideConn:Disconnect() end)
+        Crosshair._hideConn = nil
+    end
+    if not Crosshair.hideDefault then
+        pcall(function() UserInputService.MouseIconEnabled = true end)
+        pcall(function()
+            local m = LocalPlayer:GetMouse()
+            if m then m.Icon = "" end
+        end)
+        return
+    end
+    local function apply()
+        pcall(function() UserInputService.MouseIconEnabled = false end)
+        pcall(function()
+            local m = LocalPlayer:GetMouse()
+            -- transparent 1x1
+            if m then m.Icon = "rbxassetid://0" end
+        end)
+    end
+    apply()
+    Crosshair._hideConn = RunService.RenderStepped:Connect(apply)
+    table.insert(_G.OnisenseConn, Crosshair._hideConn)
+end
 
 function Crosshair.Stop()
     Crosshair.enabled = false
@@ -4064,6 +4772,9 @@ do
     sXh:Toggle({Name="Enable Crosshair", Flag="Crosshair", Default=false, Callback=function(v)
         if v then Crosshair.Start() else Crosshair.Stop() end
     end})
+    sXh:Toggle({Name="Hide Game Crosshair", Flag="HideGameXH", Default=false, Callback=function(v)
+        Crosshair.SetHideDefault(v)
+    end})
     sXh:Label({Text="Style"})
     sXh:Button({Name="Heartbeat", Callback=function() Crosshair.SetStyle(1) end})
     sXh:Button({Name="Rainbow Cycle", Callback=function() Crosshair.SetStyle(2) end})
@@ -4139,6 +4850,35 @@ do
         VFX.ffRadius = v
     end})
 
+    local sEx = createSection(page, "Extra FX", 0.48)
+    sEx:Toggle({Name="Afterimage", Flag="Afterimage", Default=false, Callback=function(v) ExtraFX.SetAfterimage(v) end})
+    sEx:ColorPicker({Name="  Afterimage Color", Flag="AfterColor", Default=WHITE, Callback=function(c) _G.ONI_AfterColor = c end})
+    sEx:Toggle({Name="Footsteps", Flag="Footsteps", Default=false, Callback=function(v) ExtraFX.SetFootsteps(v) end})
+    sEx:ColorPicker({Name="  Step Color", Flag="StepColor", Default=WHITE, Callback=function(c) _G.ONI_StepColor = c end})
+    sEx:Toggle({Name="Weapon Glow", Flag="WeaponGlow", Default=false, Callback=function(v) ExtraFX.SetWeaponGlow(v) end})
+    sEx:ColorPicker({Name="  Weapon Color", Flag="WeaponGlowColor", Default=WHITE, Callback=function(c) _G.ONI_WeaponGlowColor = c end})
+    sEx:Toggle({Name="Vignette", Flag="Vignette", Default=false, Callback=function(v) ExtraFX.SetVignette(v) end})
+    sEx:Toggle({Name="Hit FX", Flag="HitFX", Default=false, Callback=function(v) ExtraFX.SetHitFX(v) end})
+    sEx:ColorPicker({Name="  Hit Color", Flag="HitColor", Default=WHITE, Callback=function(c) _G.ONI_HitColor = c end})
+    sEx:Toggle({Name="Jump Land FX", Flag="JumpFX", Default=false, Callback=function(v) ExtraFX.SetJumpFX(v) end})
+    sEx:ColorPicker({Name="  Jump Color", Flag="JumpColor", Default=WHITE, Callback=function(c) _G.ONI_JumpColor = c end})
+    sEx:Toggle({Name="Low HP Tint", Flag="LowHP", Default=false, Callback=function(v) ExtraFX.SetLowHP(v) end})
+    sEx:Toggle({Name="ADS Vignette", Flag="AdsVig", Default=false, Callback=function(v) ExtraFX.SetAdsVig(v) end})
+    sEx:Toggle({Name="Muzzle Glow", Flag="Muzzle", Default=false, Callback=function(v) ExtraFX.SetMuzzle(v) end})
+    sEx:ColorPicker({Name="  Muzzle Color", Flag="MuzzleColor", Default=WHITE, Callback=function(c) _G.ONI_MuzzleColor = c end})
+    sEx:Toggle({Name="Kill Notify", Flag="KillNotif", Default=false, Callback=function(v) ExtraFX.SetKillNotif(v) end})
+    sEx:ColorPicker({Name="  Kill Color", Flag="KillColor", Default=Color3.fromRGB(255,70,80), Callback=function(c) _G.ONI_KillColor = c end})
+
+    local sProf = createSection(page, "Profiles", 0.48)
+    sProf:Button({Name="Profile PvP", Callback=function() ExtraFX.ApplyProfile("pvp") end})
+    sProf:Button({Name="Profile Chill", Callback=function() ExtraFX.ApplyProfile("chill") end})
+    sProf:Button({Name="Profile Cinematic", Callback=function() ExtraFX.ApplyProfile("cinematic") end})
+    sProf:Label({Text="Watermark"})
+    sProf:Button({Name="WM Full", Callback=function() ExtraFX.SetWatermarkMode("full") end})
+    sProf:Button({Name="WM Mini", Callback=function() ExtraFX.SetWatermarkMode("mini") end})
+    sProf:Button({Name="WM Hide", Callback=function() ExtraFX.SetWatermarkMode("hide") end})
+
+
     -- Avatar at bottom of Visual
     local sAv = createSection(page, "Local Avatar", 0.95)
     sAv:Label({Text="Only you can see this. Enter Roblox username."})
@@ -4182,6 +4922,72 @@ end
 -- ============================================================
 --  AURA
 -- ============================================================
+
+-- ============================================================
+--  ESP TAB
+-- ============================================================
+do
+    local page = tabESP.page
+    local sMaster = createSection(page, "ESP Master", 0.95)
+    sMaster:Toggle({Name="Enable ESP", Flag="ESP", Default=false, Callback=function(v)
+        if v then ESP.Enable() else ESP.Disable() end
+    end})
+    sMaster:Toggle({Name="Corner Box", Flag="ESPCorner", Default=true, Callback=function(v)
+        ESP.SetCornerBox(v)
+    end})
+    sMaster:Toggle({Name="Health Bar", Flag="ESPHP", Default=true, Callback=function(v)
+        ESP.SetHealthBar(v)
+    end})
+    sMaster:Toggle({Name="Team Check", Flag="ESPTeam", Default=true, Callback=function(v)
+        espCfg.TeamCheck = v
+    end})
+    sMaster:Toggle({Name="Show Enemy", Flag="ESPEnemy", Default=true, Callback=function(v)
+        espCfg.ShowEnemy = v
+    end})
+    sMaster:Toggle({Name="Show Ally", Flag="ESPAlly", Default=true, Callback=function(v)
+        espCfg.ShowAlly = v
+    end})
+
+    local sTeamCol = createSection(page, "Team Colors", 0.48)
+    sTeamCol:ColorPicker({Name="Enemy Color", Flag="ESPEnemyCol", Default=Color3.fromRGB(255,80,80), Callback=function(c)
+        espCfg.BoxColor = c
+        espCfg.BonesColor = c
+        espCfg.BodyGlowColor = c
+        espCfg.NameColor = Color3.new(math.min(1,c.R+0.2), math.min(1,c.G+0.2), math.min(1,c.B+0.2))
+        espCfg.DistColor = c
+    end})
+    sTeamCol:ColorPicker({Name="Ally Color", Flag="ESPAllyCol", Default=Color3.fromRGB(80,180,255), Callback=function(c)
+        espCfg.AllyBoxColor = c
+        espCfg.AllyBonesColor = c
+        espCfg.AllyGlowColor = c
+        espCfg.AllyNameColor = Color3.new(math.min(1,c.R+0.2), math.min(1,c.G+0.2), math.min(1,c.B+0.2))
+        espCfg.AllyDistColor = c
+    end})
+
+    local sBox = createSection(page, "Box ESP", 0.48)
+    sBox:Toggle({Name="Box", Flag="ESPBox", Default=false, Callback=function(v) ESP.SetBox(v) end})
+    sBox:ColorPicker({Name="  Box Color", Flag="ESPBoxCol", Default=WHITE, Callback=function(c) ESP.SetBoxColor(c) end})
+    sBox:Toggle({Name="  Neon", Flag="ESPBoxNeon", Default=false, Callback=function(v) ESP.SetBoxNeon(v) end})
+
+    local sBones = createSection(page, "Bones ESP", 0.48)
+    sBones:Toggle({Name="Bones", Flag="ESPBones", Default=false, Callback=function(v) ESP.SetBones(v) end})
+    sBones:ColorPicker({Name="  Bones Color", Flag="ESPBonesCol", Default=WHITE, Callback=function(c) ESP.SetBonesColor(c) end})
+    sBones:Toggle({Name="  Neon", Flag="ESPBonesNeon", Default=false, Callback=function(v) ESP.SetBonesNeon(v) end})
+
+    local sName = createSection(page, "Name ESP", 0.48)
+    sName:Toggle({Name="Name", Flag="ESPName", Default=false, Callback=function(v) ESP.SetName(v) end})
+    sName:ColorPicker({Name="  Name Color", Flag="ESPNameCol", Default=WHITE, Callback=function(c) ESP.SetNameColor(c) end})
+
+    local sDist = createSection(page, "Distance ESP", 0.48)
+    sDist:Toggle({Name="Distance", Flag="ESPDist", Default=false, Callback=function(v) ESP.SetDistance(v) end})
+    sDist:ColorPicker({Name="  Distance Color", Flag="ESPDistCol", Default=WHITE, Callback=function(c) ESP.SetDistColor(c) end})
+
+    local sBodyG = createSection(page, "Body Glow", 0.48)
+    sBodyG:Toggle({Name="Body Glow", Flag="ESPGlow", Default=false, Callback=function(v) ESP.SetBodyGlow(v) end})
+    sBodyG:ColorPicker({Name="  Glow Color", Flag="ESPGlowCol", Default=WHITE, Callback=function(c) ESP.SetBodyGlowColor(c) end})
+    sBodyG:Toggle({Name="  Neon", Flag="ESPGlowNeon", Default=false, Callback=function(v) ESP.SetBodyGlowNeon(v) end})
+end
+
 do
     local page = tabAura.page
     local s = createSection(page, "Angel Aura", 0.48)
@@ -4200,6 +5006,14 @@ do
     sFx:ColorPicker({Name="  Stardust Color", Flag="StardustColor", Default=WHITE, Callback=function(c)
         VFX.SetStardustColor(c)
     end})
+    sFx:Toggle({Name="Ring Aura", Flag="RingAura", Default=false, Callback=function(v) ExtraFX.SetRing(v) end})
+    sFx:ColorPicker({Name="  Ring Color", Flag="RingColor", Default=WHITE, Callback=function(c) _G.ONI_RingColor = c end})
+    sFx:Toggle({Name="Shoulder Smoke", Flag="ShoulderSmoke", Default=false, Callback=function(v) ExtraFX.SetShoulder(v) end})
+    sFx:ColorPicker({Name="  Shoulder Color", Flag="ShoulderColor", Default=WHITE, Callback=function(c) _G.ONI_ShoulderColor = c end})
+    sFx:Label({Text="Color Presets"})
+    sFx:Button({Name="Preset White", Callback=function() ExtraFX.ApplyAuraPreset("white") end})
+    sFx:Button({Name="Preset Red", Callback=function() ExtraFX.ApplyAuraPreset("red") end})
+    sFx:Button({Name="Preset Black", Callback=function() ExtraFX.ApplyAuraPreset("black") end})
 
     s:Toggle({Name="Enable Aura", Flag="AuraEnabled", Default=false, Callback=function(v)
         auraOn = v
@@ -4407,6 +5221,60 @@ do
         if blurEnabled then VFX.SetBlurSize(v) end
     end})
 
+    local sOni = createSection(page, "Oni Sky", 0.48)
+    local oniSkyOn = false
+    sOni:Toggle({Name="Oni Sky", Flag="OniSky", Default=false, Callback=function(v)
+        oniSkyOn = v
+        if v then VFX.StartOniSky() else VFX.StopOniSky() end
+    end})
+    sOni:ColorPicker({Name="  Sky Fog Color", Default=Color3.fromRGB(170, 35, 45), Callback=function(c)
+        VFX.SetOniSkyColor(c)
+    end})
+    sOni:Slider({Name="  Fog Density", Min=1, Max=10, Default=5, Step=1, Callback=function(v)
+        local d = v * 0.1
+        _G.ONI_OniSkyDensity = d
+        if oniSkyOn then VFX.SetOniSkyDensity(d) end
+    end})
+    sOni:Label({Text="Intensity Presets"})
+    sOni:Button({Name="Oni Soft", Callback=function()
+        if not oniSkyOn then VFX.StartOniSky(); oniSkyOn = true end
+        VFX.SetOniSkyDensity(0.28)
+    end})
+    sOni:Button({Name="Oni Medium", Callback=function()
+        if not oniSkyOn then VFX.StartOniSky(); oniSkyOn = true end
+        VFX.SetOniSkyDensity(0.52)
+    end})
+    sOni:Button({Name="Oni Heavy", Callback=function()
+        if not oniSkyOn then VFX.StartOniSky(); oniSkyOn = true end
+        VFX.SetOniSkyDensity(0.78)
+    end})
+    sOni:Toggle({Name="Oni Breathe", Flag="OniBreath", Default=false, Callback=function(v)
+        VFX.SetOniBreath(v)
+    end})
+
+    local sTime = createSection(page, "Time & Shadow", 0.48)
+    sTime:Button({Name="Time Day", Callback=function()
+        pcall(function() game:GetService("Lighting").ClockTime = 14 end)
+    end})
+    sTime:Button({Name="Time Sunset", Callback=function()
+        pcall(function() game:GetService("Lighting").ClockTime = 17.5 end)
+    end})
+    sTime:Button({Name="Time Night", Callback=function()
+        pcall(function() game:GetService("Lighting").ClockTime = 0 end)
+    end})
+    sTime:Slider({Name="Shadow Softness", Min=0, Max=100, Default=50, Step=1, Callback=function(v)
+        pcall(function()
+            local l = game:GetService("Lighting")
+            l.GlobalShadows = v > 0
+            if l:FindFirstChildOfClass("Atmosphere") then end
+            -- approximate via brightness
+            l.Brightness = 1 + (100 - v) * 0.01
+        end)
+    end})
+    sTime:Toggle({Name="Shadows", Flag="Shadows", Default=true, Callback=function(v)
+        pcall(function() game:GetService("Lighting").GlobalShadows = v end)
+    end})
+
     local sCam = createSection(page, "Camera", 0.48)
     sCam:Slider({Name="FOV (View)", Min=10, Max=120, Default=70, Step=1, Callback=function(v)
         _G.ONI_FOV = v
@@ -4427,16 +5295,8 @@ do
     local MenuKey = Enum.KeyCode.RightControl
     s:Keybind({Name="Menu Key", Default=Enum.KeyCode.RightControl, Callback=function(k) MenuKey = k end})
 
-    s:Toggle({Name="UI Rainbow", Flag="UIRainbow", Default=false, Callback=function(v)
-        Theme.UIRainbow = v
-        if not v then
-            Theme.Accent = _G.ONI_UIAccent or WHITE
-            ApplyUITheme()
-        end
-    end})
 
     s2:ColorPicker({Name="Accent", Flag="UIAccent", Default=WHITE, Callback=function(c)
-        Theme.UIRainbow = false
         Theme.Accent = c
         _G.ONI_UIAccent = c
         ApplyUITheme()
@@ -4485,12 +5345,22 @@ do
 
     local CFG_DIR = "onisense/configs"
     local selectedCfg = _G.ONI_SelectedConfig or "default"
+
     local function ensureCfgDir()
-        if isfolder then
-            if not isfolder("onisense") then pcall(makefolder, "onisense") end
-            if not isfolder(CFG_DIR) then pcall(makefolder, CFG_DIR) end
-        end
+        pcall(function()
+            if type(makefolder) == "function" then
+                if type(isfolder) ~= "function" or not isfolder("onisense") then
+                    pcall(makefolder, "onisense")
+                end
+                if type(isfolder) ~= "function" or not isfolder(CFG_DIR) then
+                    pcall(makefolder, CFG_DIR)
+                end
+                -- alternate nested create
+                pcall(makefolder, "onisense/configs")
+            end
+        end)
     end
+
     local function sanitizeName(n)
         n = tostring(n or ""):match("^%s*(.-)%s*$") or ""
         n = n:gsub("[^%w%_%-%s]", "")
@@ -4498,15 +5368,19 @@ do
         if n == "" then n = "default" end
         return n:sub(1, 32)
     end
+
     local function cfgPath(name)
         return CFG_DIR .. "/" .. sanitizeName(name) .. ".txt"
     end
+
     local function listConfigs()
         local names = {}
         ensureCfgDir()
         local ok, files = pcall(function()
-            if listfiles then return listfiles(CFG_DIR) end
-            return {}
+            if type(listfiles) == "function" then
+                return listfiles(CFG_DIR)
+            end
+            return nil
         end)
         if ok and type(files) == "table" then
             for _, f in ipairs(files) do
@@ -4514,21 +5388,49 @@ do
                 if name then table.insert(names, name) end
             end
         end
+        -- also try reading index
+        pcall(function()
+            if type(readfile) == "function" and type(isfile) == "function" and isfile("onisense/configs_index.txt") then
+                for line in tostring(readfile("onisense/configs_index.txt")):gmatch("[^\r\n]+") do
+                    local n = sanitizeName(line)
+                    local found = false
+                    for _, x in ipairs(names) do if x == n then found = true break end end
+                    if not found and n ~= "" then table.insert(names, n) end
+                end
+            end
+        end)
         table.sort(names)
         if #names == 0 then table.insert(names, "default") end
         return names
     end
+
+    local function saveIndex(names)
+        pcall(function()
+            if type(writefile) == "function" then
+                writefile("onisense/configs_index.txt", table.concat(names, "\n"))
+            end
+        end)
+    end
+
+    local function valueType(v)
+        if typeof then
+            local ok, t = pcall(typeof, v)
+            if ok and t then return t end
+        end
+        return type(v)
+    end
+
     local function buildConfigLines()
         local lines = {}
         for k, v in pairs(_G) do
             if type(k) == "string" and k:sub(1, 4) == "ONI_" then
-                local t = typeof(v)
+                local t = valueType(v)
                 if t == "boolean" then
                     table.insert(lines, k .. "=bool:" .. tostring(v))
                 elseif t == "number" then
                     table.insert(lines, k .. "=num:" .. tostring(v))
                 elseif t == "string" then
-                    table.insert(lines, k .. "=str:" .. v)
+                    table.insert(lines, k .. "=str:" .. tostring(v):gsub("\n", "\\n"))
                 elseif t == "Color3" then
                     table.insert(lines, k .. "=col:" .. colorToStr(v))
                 end
@@ -4543,6 +5445,48 @@ do
         table.insert(lines, "THEME_TEXTSUB=col:" .. colorToStr(Theme.TEXTSUB or Color3.fromRGB(100,100,100)))
         return lines
     end
+
+    local function writeConfigFile(name, lines)
+        ensureCfgDir()
+        local data = table.concat(lines, "\n")
+        local paths = {
+            cfgPath(name),
+            "onisense/configs/" .. sanitizeName(name) .. ".txt",
+            "onisense\\" .. "configs\\" .. sanitizeName(name) .. ".txt",
+            "onisense_" .. sanitizeName(name) .. ".txt", -- flat fallback
+        }
+        local lastErr
+        for _, p in ipairs(paths) do
+            local ok, err = pcall(function()
+                if type(writefile) ~= "function" then error("writefile missing") end
+                writefile(p, data)
+            end)
+            if ok then return true, p end
+            lastErr = err
+        end
+        return false, lastErr
+    end
+
+    local function readConfigFile(name)
+        local paths = {
+            cfgPath(name),
+            "onisense/configs/" .. sanitizeName(name) .. ".txt",
+            "onisense\\" .. "configs\\" .. sanitizeName(name) .. ".txt",
+            "onisense_" .. sanitizeName(name) .. ".txt",
+            "onisense/config.txt",
+        }
+        for _, p in ipairs(paths) do
+            local ok, raw = pcall(function()
+                if type(readfile) ~= "function" then error("readfile missing") end
+                return readfile(p)
+            end)
+            if ok and raw and tostring(raw) ~= "" then
+                return true, tostring(raw), p
+            end
+        end
+        return false, nil, nil
+    end
+
     local function applyConfigRaw(raw)
         for line in tostring(raw):gmatch("[^\r\n]+") do
             local key, typ, val = line:match("^([%w_]+)=(%w+):(.+)$")
@@ -4550,7 +5494,7 @@ do
                 local value
                 if typ == "bool" then value = (val == "true")
                 elseif typ == "num" then value = tonumber(val)
-                elseif typ == "str" then value = val
+                elseif typ == "str" then value = val:gsub("\\n", "\n")
                 elseif typ == "col" then value = strToColor(val)
                 end
                 if key:sub(1, 6) == "THEME_" then
@@ -4580,7 +5524,7 @@ do
         BackgroundColor3 = Color3.fromRGB(22, 22, 22),
         BorderSizePixel = 0,
         Text = selectedCfg,
-        PlaceholderText = "config name",
+        PlaceholderText = "new config name",
         Font = Enum.Font.Gotham,
         TextSize = 12,
         TextColor3 = Theme.TEXT,
@@ -4623,7 +5567,9 @@ do
     local function refreshCfgList()
         for _, b in ipairs(listBtns) do pcall(function() b:Destroy() end) end
         listBtns = {}
-        for _, name in ipairs(listConfigs()) do
+        local names = listConfigs()
+        saveIndex(names)
+        for _, name in ipairs(names) do
             local btn = new("TextButton", {
                 Size = UDim2.new(1, -4, 0, 22),
                 BackgroundColor3 = (name == selectedCfg) and Color3.fromRGB(40,40,48) or Color3.fromRGB(24,24,24),
@@ -4640,6 +5586,7 @@ do
                 _G.ONI_SelectedConfig = name
                 cfgInput.Text = name
                 cfgStatus.Text = "Selected: " .. name
+                cfgStatus.TextColor3 = Theme.TEXTSUB
                 refreshCfgList()
             end)
             table.insert(listBtns, btn)
@@ -4647,34 +5594,50 @@ do
     end
     refreshCfgList()
 
-    s3:Button({Name="Save Config", Callback=function()
+    local function doSave(asNew)
+        if type(writefile) ~= "function" then
+            cfgStatus.Text = "Executor has no writefile"
+            cfgStatus.TextColor3 = Color3.fromRGB(255, 100, 100)
+            return
+        end
         local name = sanitizeName(cfgInput.Text)
+        if asNew and name == "" then
+            cfgStatus.Text = "Enter a name first"
+            cfgStatus.TextColor3 = Color3.fromRGB(255, 160, 80)
+            return
+        end
         selectedCfg = name
         _G.ONI_SelectedConfig = name
-        ensureCfgDir()
-        local lines = buildConfigLines()
-        local ok, err = pcall(function()
-            writefile(cfgPath(name), table.concat(lines, "\n"))
-        end)
+        cfgInput.Text = name
+        local ok, info = writeConfigFile(name, buildConfigLines())
         if ok then
-            cfgStatus.Text = "Saved: " .. name
+            local names = listConfigs()
+            local found = false
+            for _, n in ipairs(names) do if n == name then found = true break end end
+            if not found then table.insert(names, name) end
+            saveIndex(names)
+            cfgStatus.Text = (asNew and "Created: " or "Saved: ") .. name
             cfgStatus.TextColor3 = Color3.fromRGB(120, 220, 140)
             refreshCfgList()
-            print("[Onisense] Config saved:", name)
+            print("[Onisense] Config saved:", name, info)
         else
-            cfgStatus.Text = "Save failed"
+            cfgStatus.Text = "Save failed (check executor FS)"
             cfgStatus.TextColor3 = Color3.fromRGB(255, 100, 100)
-            warn("[Onisense] Save failed:", err)
+            warn("[Onisense] Save failed:", info)
         end
+    end
+
+    s3:Button({Name="Create Config", Callback=function()
+        doSave(true)
+    end})
+
+    s3:Button({Name="Save Config", Callback=function()
+        doSave(false)
     end})
 
     s3:Button({Name="Load Config", Callback=function()
         local name = sanitizeName(cfgInput.Text ~= "" and cfgInput.Text or selectedCfg)
-        local ok, raw = pcall(function() return readfile(cfgPath(name)) end)
-        if not ok or not raw then
-            -- fallback old single config
-            ok, raw = pcall(function() return readfile("onisense/config.txt") end)
-        end
+        local ok, raw, p = readConfigFile(name)
         if not ok or not raw then
             cfgStatus.Text = "Not found: " .. name
             cfgStatus.TextColor3 = Color3.fromRGB(255, 100, 100)
@@ -4687,7 +5650,7 @@ do
         cfgStatus.Text = "Loaded: " .. name
         cfgStatus.TextColor3 = Color3.fromRGB(120, 220, 140)
         refreshCfgList()
-        print("[Onisense] Config loaded:", name)
+        print("[Onisense] Config loaded:", name, p)
     end})
 
     s3:Button({Name="Delete Config", Callback=function()
@@ -4698,18 +5661,23 @@ do
             return
         end
         local ok = pcall(function()
-            if delfile then delfile(cfgPath(name)) end
+            if type(delfile) == "function" then
+                pcall(delfile, cfgPath(name))
+                pcall(delfile, "onisense_" .. name .. ".txt")
+            end
         end)
-        if ok then
-            cfgStatus.Text = "Deleted: " .. name
-            selectedCfg = "default"
-            cfgInput.Text = "default"
-            _G.ONI_SelectedConfig = "default"
-            refreshCfgList()
-        else
-            cfgStatus.Text = "Delete failed"
-            cfgStatus.TextColor3 = Color3.fromRGB(255, 100, 100)
+        -- update index
+        local names = {}
+        for _, n in ipairs(listConfigs()) do
+            if n ~= name then table.insert(names, n) end
         end
+        saveIndex(names)
+        cfgStatus.Text = "Deleted: " .. name
+        cfgStatus.TextColor3 = Color3.fromRGB(120, 220, 140)
+        selectedCfg = "default"
+        cfgInput.Text = "default"
+        _G.ONI_SelectedConfig = "default"
+        refreshCfgList()
     end})
 
     s3:Button({Name="Refresh List", Callback=function()
@@ -4726,7 +5694,6 @@ do
         Theme.BORDER = Color3.fromRGB(28,28,28)
         Theme.TEXT = Color3.fromRGB(200,200,200)
         Theme.TEXTSUB = Color3.fromRGB(100,100,100)
-        Theme.UIRainbow = false
         ApplyUITheme()
     end})
 
@@ -4791,11 +5758,15 @@ do
             if VFX.StopSnow then VFX.StopSnow() end
             if VFX.StopRain then VFX.StopRain() end
             if VFX.StopFog then VFX.StopFog() end
+            if VFX.StopOniSky then VFX.StopOniSky() end
             if VFX.StopBlur then VFX.StopBlur() end
+            if VFX.StopOniSky then VFX.StopOniSky() end
             if VFX.StopAurora then VFX.StopAurora() end
             if VFX.StopPetals then VFX.StopPetals() end
             if VFX.StopStardust then VFX.StopStardust() end
             if Crosshair and Crosshair.Stop then Crosshair.Stop() end
+            if Crosshair and Crosshair.SetHideDefault then Crosshair.SetHideDefault(false) end
+            if ExtraFX and ExtraFX.StopAll then ExtraFX.StopAll() end
             if VFX.FPSBoostOff then VFX.FPSBoostOff() end
             if VFX.RestoreFOV then VFX.RestoreFOV() end
         end end)
