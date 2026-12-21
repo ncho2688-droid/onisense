@@ -1,0 +1,4213 @@
+-- OsinSense Mobile
+-- Touch UI | FAB open button | scaled layout
+-- OsinSense v2
+-- executor-safe bootstrap
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
+local TextService = game:GetService("TextService")
+
+-- cleanup old
+pcall(function()
+    if _G.OsinV2Gui then _G.OsinV2Gui:Destroy() end
+end)
+pcall(function()
+    if type(_G.OsinV2Conn) == "table" then
+        for _, c in pairs(_G.OsinV2Conn) do
+            pcall(function()
+                if typeof(c) == "RBXScriptConnection" then c:Disconnect() end
+            end)
+        end
+    end
+end)
+_G.OsinV2Conn = {}
+_G.OsinV2Loaded = true
+
+
+-- Mobile detect
+local GuiService = game:GetService("GuiService")
+-- MOBILE BUILD
+-- set getgenv().OSIN_FORCE_PC = true to test desktop layout
+local Genv = (getgenv and getgenv()) or _G
+local IS_MOBILE = not (Genv.OSIN_FORCE_PC == true)
+local UI_SCALE = 1.15
+local WIN_W = IS_MOBILE and 360 or 600
+local WIN_H = IS_MOBILE and 500 or 400
+local SIDE_W = IS_MOBILE and 78 or 110
+local ROW_H = IS_MOBILE and 30 or 18
+
+local function track(c)
+    if c then table.insert(_G.OsinV2Conn, c) end
+    return c
+end
+
+-- ============================================================
+-- RIVALS AC layer (KNOWN_RIVALS_AC)
+-- Place 17625359962 — auto-loads in RIVALS; force via getgenv().KNOWN_RIVALS_FORCE = true
+-- ============================================================
+do
+    local PLACE_ID = 17625359962
+    local G = (getgenv and getgenv()) or _G
+
+    if G.KNOWN_RIVALS_AC and G.KNOWN_RIVALS_AC.Uninstall then
+        pcall(G.KNOWN_RIVALS_AC.Uninstall)
+    end
+
+    local function rivalsShouldLoad()
+        if G.KNOWN_RIVALS_FORCE == true then return true end
+        local ok, pid = pcall(function() return game.PlaceId end)
+        return ok and pid == PLACE_ID
+    end
+
+    if not rivalsShouldLoad() then
+        -- skip silently outside RIVALS
+    else
+        local Players = game:GetService("Players")
+        local ReplicatedStorage = game:GetService("ReplicatedStorage")
+        local ReplicatedFirst = game:GetService("ReplicatedFirst")
+        local ScriptContext = game:GetService("ScriptContext")
+        local lp = Players.LocalPlayer
+
+        local Config = {
+            blockKick = true,
+            blockRemotes = true,
+            fakeClientAlert = true,
+            cleanup = true,
+            weakTableTrap = true,
+            acThreadHang = true,
+            scriptContextError = true,
+            humanoidSpoof = true,
+            verbose = false,
+        }
+
+        local state = {
+            active = true,
+            conns = {},
+            blocked = {},
+            blockedByPath = {},
+            fakeAlert = nil,
+            namecallHook = nil,
+            indexHook = nil,
+            stats = {
+                kickBlocked = 0,
+                remoteBlocked = 0,
+                alertsRemoved = 0,
+                scriptsDisabled = 0,
+                funcsHooked = 0,
+                errConnsHooked = 0,
+                weakTables = 0,
+            },
+        }
+
+        local function log(...)
+            if Config.verbose then
+                print("[known_rivals]", ...)
+            end
+        end
+
+        local function trackConn(c)
+            if c then table.insert(state.conns, c) end
+            return c
+        end
+
+        local function pathOf(inst)
+            local ok, p = pcall(function() return inst:GetFullName() end)
+            return ok and p or tostring(inst)
+        end
+
+        local KICK_NAMES = {
+            kick = true, Kick = true, ban = true, Ban = true,
+            disconnect = true, Disconnect = true,
+        }
+        local REMOTE_BLOCK = {
+            clientalert = true, client_alert = true, alert = true,
+            anticheat = true, acdetect = true, detect = true,
+            report = true, punish = true, violation = true,
+            exploit = true, security = true, handshake = true,
+        }
+
+        local function shouldBlockRemote(obj)
+            if not obj then return false end
+            local n = string.lower(tostring(obj.Name or ""))
+            if REMOTE_BLOCK[n] then return true end
+            for key in pairs(REMOTE_BLOCK) do
+                if string.find(n, key, 1, true) then return true end
+            end
+            return false
+        end
+
+        local function markBlocked(obj, reason)
+            local p = pathOf(obj)
+            if state.blockedByPath[p] then return end
+            state.blockedByPath[p] = true
+            table.insert(state.blocked, { path = p, label = obj.Name, reason = reason })
+            log("blocked", p, reason)
+        end
+
+        -- __namecall hook
+        if type(hookmetamethod) ~= "function" then
+            print("[known_rivals] hookmetamethod unavailable — skip namecall")
+        end
+        local okHook, oldNamecall
+        okHook, oldNamecall = pcall(function()
+            if type(hookmetamethod) ~= "function" then error("no hookmetamethod") end
+            return hookmetamethod(game, "__namecall", (function(self, ...)
+                local method = getnamecallmethod and getnamecallmethod() or ""
+                if Config.blockKick and KICK_NAMES[method] then
+                    if self == lp or self == Players then
+                        state.stats.kickBlocked = state.stats.kickBlocked + 1
+                        return
+                    end
+                end
+                if Config.blockRemotes and (method == "FireServer" or method == "InvokeServer") then
+                    if shouldBlockRemote(self) then
+                        state.stats.remoteBlocked = state.stats.remoteBlocked + 1
+                        markBlocked(self, method)
+                        if method == "InvokeServer" then return nil end
+                        return
+                    end
+                end
+                return oldNamecall(self, ...)
+            end) or function(self, ...)
+                local method = getnamecallmethod and getnamecallmethod() or ""
+                if Config.blockKick and KICK_NAMES[method] then
+                    if self == lp or self == Players then
+                        state.stats.kickBlocked = state.stats.kickBlocked + 1
+                        return
+                    end
+                end
+                if Config.blockRemotes and (method == "FireServer" or method == "InvokeServer") then
+                    if shouldBlockRemote(self) then
+                        state.stats.remoteBlocked = state.stats.remoteBlocked + 1
+                        markBlocked(self, method)
+                        if method == "InvokeServer" then return nil end
+                        return
+                    end
+                end
+                return oldNamecall(self, ...)
+            end)
+        end)
+        if okHook then state.namecallHook = true; state.stats.funcsHooked = state.stats.funcsHooked + 1 end
+
+        -- Kick function hook
+        pcall(function()
+            if lp and hookfunction then
+                local oldKick = lp.Kick
+                hookfunction(lp.Kick, (function(self, ...)
+                    if Config.blockKick then
+                        state.stats.kickBlocked = state.stats.kickBlocked + 1
+                        return
+                    end
+                    return oldKick(self, ...)
+                end) or function(self, ...)
+                    if Config.blockKick then
+                        state.stats.kickBlocked = state.stats.kickBlocked + 1
+                        return
+                    end
+                    return oldKick(self, ...)
+                end)
+                state.stats.funcsHooked = state.stats.funcsHooked + 1
+            end
+        end)
+
+        -- ScriptContext.Error suppress
+        if Config.scriptContextError then
+            pcall(function()
+                trackConn(ScriptContext.Error:Connect(function()
+                    -- swallow
+                end))
+                state.stats.errConnsHooked = state.stats.errConnsHooked + 1
+            end)
+        end
+
+        -- Fake ClientAlert remote
+        if Config.fakeClientAlert then
+            pcall(function()
+                local folder = ReplicatedStorage:FindFirstChild("OsinRivalsAC") or Instance.new("Folder")
+                folder.Name = "OsinRivalsAC"
+                folder.Parent = ReplicatedStorage
+                local re = Instance.new("RemoteEvent")
+                re.Name = "ClientAlert"
+                re.Parent = folder
+                state.fakeAlert = re
+            end)
+        end
+
+        -- Cleanup suspicious LocalScripts once
+        if Config.cleanup then
+            local function scrub(inst)
+                if not inst or not inst.Parent then return end
+                local n = string.lower(inst.Name)
+                if inst:IsA("LocalScript") or inst:IsA("ModuleScript") then
+                    if string.find(n, "anticheat") or string.find(n, "security") or string.find(n, "detect") then
+                        pcall(function() inst.Disabled = true end)
+                        state.stats.scriptsDisabled = state.stats.scriptsDisabled + 1
+                    end
+                end
+            end
+            pcall(function()
+                for _, d in ipairs(ReplicatedFirst:GetDescendants()) do scrub(d) end
+                for _, d in ipairs(ReplicatedStorage:GetDescendants()) do scrub(d) end
+                trackConn(ReplicatedFirst.DescendantAdded:Connect(scrub))
+                trackConn(ReplicatedStorage.DescendantAdded:Connect(scrub))
+            end)
+        end
+
+        -- Weak table trap (optional light)
+        if Config.weakTableTrap then
+            pcall(function()
+                local trap = setmetatable({}, { __mode = "v" })
+                state.stats.weakTables = 1
+                G.__OSIN_RIVALS_WEAK = trap
+            end)
+        end
+
+        -- Humanoid spoof soft
+        if Config.humanoidSpoof then
+            pcall(function()
+                local function protect(char)
+                    local hum = char:FindFirstChildOfClass("Humanoid")
+                    if not hum then return end
+                    trackConn(hum:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
+                        -- no-op guard; games that zero WS on detect — leave alone unless needed
+                    end))
+                end
+                if lp.Character then protect(lp.Character) end
+                trackConn(lp.CharacterAdded:Connect(protect))
+            end)
+        end
+
+        local function blockedSnapshot()
+            local out = {}
+            for _, rec in ipairs(state.blocked) do
+                table.insert(out, { path = rec.path, label = rec.label, reason = rec.reason })
+            end
+            table.sort(out, function(a, b) return tostring(a.path) < tostring(b.path) end)
+            return out
+        end
+
+        local function scanRemotes()
+            local found = {}
+            local function walk(root)
+                for _, d in ipairs(root:GetDescendants()) do
+                    if d:IsA("RemoteEvent") or d:IsA("RemoteFunction") then
+                        if shouldBlockRemote(d) then
+                            markBlocked(d, "scan")
+                            table.insert(found, pathOf(d))
+                        end
+                    end
+                end
+            end
+            pcall(function() walk(ReplicatedStorage) end)
+            pcall(function() walk(ReplicatedFirst) end)
+            return found
+        end
+
+        local function unload()
+            if not state.active then return end
+            state.active = false
+            for _, c in ipairs(state.conns) do
+                pcall(function() c:Disconnect() end)
+            end
+            state.conns = {}
+            state.blocked = {}
+            state.blockedByPath = {}
+            if state.fakeAlert then
+                pcall(function() state.fakeAlert:Destroy() end)
+                state.fakeAlert = nil
+            end
+            if G.KNOWN_RIVALS_AC then G.KNOWN_RIVALS_AC = nil end
+            print("[known_rivals] layer unloaded")
+        end
+
+        pcall(scanRemotes)
+
+        G.KNOWN_RIVALS_AC = {
+            version = "1.1",
+            config = Config,
+            stats = state.stats,
+            BlockedList = blockedSnapshot,
+            Rescan = scanRemotes,
+            Uninstall = unload,
+            Set = function(key, value) Config[key] = value end,
+            Get = function(key) return Config[key] end,
+        }
+
+        print(string.format(
+            "[known_rivals] ready | kick=%d remote=%d scripts=%d funcs=%d",
+            state.stats.kickBlocked, state.stats.remoteBlocked,
+            state.stats.scriptsDisabled, state.stats.funcsHooked
+        ))
+    end
+end
+
+
+local LP = Players.LocalPlayer
+if not LP then
+    repeat task.wait(0.1) until Players.LocalPlayer
+    LP = Players.LocalPlayer
+end
+
+local function getHost()
+    if typeof(gethui) == "function" then
+        local ok, h = pcall(gethui)
+        if ok and h then return h end
+    end
+    local ok, cg = pcall(function() return game:GetService("CoreGui") end)
+    if ok and cg then
+        local can = pcall(function()
+            local f = Instance.new("Folder")
+            f.Parent = cg
+            f:Destroy()
+        end)
+        if can then return cg end
+    end
+    local pg = LP:FindFirstChildOfClass("PlayerGui")
+    if not pg then pg = LP:WaitForChild("PlayerGui", 10) end
+    return pg
+end
+
+local host = getHost()
+if not host then
+    warn("[OsinSense] no gui host — abort")
+    return
+end
+print("[OsinSense Mobile] host ok, building UI…")
+
+local Theme = {
+    BG = Color3.fromRGB(18, 18, 18),
+    PANEL = Color3.fromRGB(24, 24, 24),
+    SIDE = Color3.fromRGB(22, 22, 22),
+    SECTION = Color3.fromRGB(30, 30, 30),
+    HOVER = Color3.fromRGB(38, 38, 38),
+    TEXT = Color3.fromRGB(230, 230, 230),
+    MUTED = Color3.fromRGB(140, 140, 140),
+    ACCENT = Color3.fromRGB(220, 220, 220),
+    BORDER = Color3.fromRGB(55, 55, 55),
+}
+
+local Flags = {}
+local FlagBinders = {}
+local RainbowColors = {}
+local _rbT = 0
+local WM = {
+    textColor = Color3.fromRGB(210, 210, 215),
+    bgColor = Color3.fromRGB(12, 12, 14),
+    bgTransparency = 0.15,
+    rainbow = {
+        Color3.fromRGB(120, 200, 255),
+        Color3.fromRGB(180, 120, 255),
+        Color3.fromRGB(255, 160, 100),
+        Color3.fromRGB(120, 255, 180),
+        Color3.fromRGB(120, 200, 255),
+    },
+    Apply = function() end,
+}
+task.defer(function()
+    track(RunService.RenderStepped:Connect(function(dt)
+        _rbT = _rbT + dt
+        local c = Color3.fromHSV((_rbT * 0.06) % 1, 1, 1)
+        for _, e in pairs(RainbowColors) do
+            if e.on then pcall(e.set, c) end
+        end
+    end))
+end)
+
+local function ApplyUIColors()
+    if not ScreenGui then return end
+    pcall(function()
+        if Main then Main.BackgroundColor3 = Theme.BG end
+        if TopBar then TopBar.BackgroundColor3 = Theme.PANEL end
+        if Sidebar then Sidebar.BackgroundColor3 = Theme.SIDE end
+        if Content then Content.BackgroundColor3 = Theme.BG end
+        if TitleLabel then TitleLabel.TextColor3 = Theme.TEXT end
+        if FooterLabel then FooterLabel.TextColor3 = Theme.MUTED end
+    end)
+    for _, d in ipairs(ScreenGui:GetDescendants()) do
+        pcall(function()
+            if d:IsA("Frame") then
+                local n = d.Name
+                if n == "Section" or n == "Sect" then
+                    d.BackgroundColor3 = Theme.SECTION
+                elseif n == "TabBtn" or n == "SubTabBtn" then
+                    -- leave hover states
+                elseif n == "Panel" then
+                    d.BackgroundColor3 = Theme.PANEL
+                end
+            elseif d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then
+                if d:GetAttribute("OniText") == "title" then
+                    d.TextColor3 = Theme.TEXT
+                elseif d:GetAttribute("OniText") == "footer" then
+                    d.TextColor3 = Theme.MUTED
+                elseif d.TextColor3 == Color3.new(1,1,1) or d.Font == Enum.Font.Code then
+                    -- don't force every label; skip rainbow/watermark
+                    if d.Name ~= "Text" or (d.Parent and d.Parent.Name ~= "Bar") then
+                        if d.BackgroundTransparency > 0.5 and #d.Text < 40 then
+                            d.TextColor3 = Theme.TEXT
+                        end
+                    end
+                end
+            elseif d:IsA("UIStroke") then
+                if d.Name ~= "Outline" then
+                    d.Color = Color3.fromRGB(
+                        math.floor(Theme.SECTION.R * 80),
+                        math.floor(Theme.SECTION.G * 80),
+                        math.floor(Theme.SECTION.B * 80)
+                    )
+                end
+            end
+        end)
+    end
+end
+
+
+local function new(class, props, parent)
+    local o = Instance.new(class)
+    if props then
+        for k, v in pairs(props) do
+            pcall(function() o[k] = v end)
+        end
+    end
+    if parent then o.Parent = parent end
+    return o
+end
+
+local function stroke(p, c)
+    return new("UIStroke", {
+        Color = c or Theme.BORDER,
+        Thickness = 1,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+    }, p)
+end
+
+local ScreenGui = new("ScreenGui", {
+    Name = "OsinSenseMobile",
+    ResetOnSpawn = false,
+    IgnoreGuiInset = true,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+    DisplayOrder = 999999,
+}, host)
+_G.OsinV2Gui = ScreenGui
+
+local WIN_W, WIN_H, SIDE_W = 640, 640, 100
+
+local Main = new("Frame", {
+    Name = "Main",
+    Size = UDim2.fromOffset(WIN_W, WIN_H),
+    Position = UDim2.new(0.5, -WIN_W/2, 0.5, -WIN_H/2),
+    BackgroundColor3 = Theme.BG,
+    BorderSizePixel = 0,
+    Active = true,
+    Visible = true,
+}, ScreenGui)
+stroke(Main)
+
+local TopBar = new("Frame", {
+    Size = UDim2.new(1, 0, 0, 28),
+    BackgroundColor3 = Theme.PANEL,
+    BorderSizePixel = 0,
+}, Main)
+
+local TitleLabel = new("TextLabel", {
+    Size = UDim2.new(1, -40, 1, 0),
+    Position = UDim2.fromOffset(12, 0),
+    BackgroundTransparency = 1,
+    Text = "OsinSense",
+    Font = Enum.Font.Code,
+    TextSize = 14,
+    TextColor3 = Theme.TEXT,
+    TextXAlignment = Enum.TextXAlignment.Left,
+}, TopBar)
+TitleLabel:SetAttribute("OniText", "title")
+
+local CloseBtn = new("TextButton", {
+    Size = UDim2.fromOffset(28, 28),
+    Position = UDim2.new(1, -28, 0, 0),
+    BackgroundTransparency = 1,
+    Text = "x",
+    Font = Enum.Font.Code,
+    TextSize = 14,
+    TextColor3 = Theme.MUTED,
+    AutoButtonColor = false,
+}, TopBar)
+
+local Sidebar = new("Frame", {
+    Size = UDim2.new(0, SIDE_W, 1, -46),
+    Position = UDim2.fromOffset(0, 28),
+    BackgroundColor3 = Theme.SIDE,
+    BorderSizePixel = 0,
+}, Main)
+
+local TabList = new("Frame", {
+    Size = UDim2.new(1, 0, 1, 0),
+    BackgroundTransparency = 1,
+}, Sidebar)
+new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2) }, TabList)
+new("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4) }, TabList)
+
+local Content = new("Frame", {
+    Size = UDim2.new(1, -SIDE_W, 1, -46),
+    Position = UDim2.fromOffset(SIDE_W, 28),
+    BackgroundColor3 = Theme.BG,
+    BorderSizePixel = 0,
+    ClipsDescendants = true,
+}, Main)
+
+local FooterLabel = new("TextLabel", {
+    Size = UDim2.new(1, -SIDE_W, 0, 16),
+    Position = UDim2.new(0, SIDE_W, 1, -16),
+    BackgroundTransparency = 1,
+    Text = "osin  v2",
+    Font = Enum.Font.Code,
+    TextSize = 11,
+    TextColor3 = Theme.MUTED,
+    TextXAlignment = Enum.TextXAlignment.Right,
+}, Main)
+FooterLabel:SetAttribute("OniText", "footer")
+
+-- drag whole window, ignore when clicking interactive controls
+do
+    local dragging, start, startPos
+    local function isInteractive(obj)
+        while obj and obj ~= Main do
+            if obj:IsA("TextButton") or obj:IsA("TextBox") or obj:IsA("ImageButton") then
+                return true
+            end
+            -- slider track / color swatch frames that handle input
+            if obj:IsA("Frame") and obj.Active then
+                return true
+            end
+            obj = obj.Parent
+        end
+        return false
+    end
+    track(Main.InputBegan:Connect(function(input)
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+        local pos = input.Position
+        -- hit test: if over a button/box, don't drag
+        for _, d in ipairs(Main:GetDescendants()) do
+            if (d:IsA("TextButton") or d:IsA("TextBox") or d:IsA("ImageButton")) and d.Visible then
+                local ap, asz = d.AbsolutePosition, d.AbsoluteSize
+                if pos.X >= ap.X and pos.X <= ap.X + asz.X and pos.Y >= ap.Y and pos.Y <= ap.Y + asz.Y then
+                    return
+                end
+            end
+        end
+        dragging = true
+        start = input.Position
+        startPos = Main.Position
+    end))
+    track(UserInputService.InputChanged:Connect(function(input)
+        if not dragging then return end
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            local d = input.Position - start
+            Main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+        end
+    end))
+    track(UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end))
+end
+
+-- library
+local Library = { tabs = {}, current = nil }
+
+local function createTab(title, order)
+    local btn = new("TextButton", {
+        Size = UDim2.new(1, 0, 0, 32),
+        BackgroundColor3 = Theme.HOVER,
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        Text = "",
+        AutoButtonColor = false,
+        LayoutOrder = order or 0,
+    }, TabList)
+    local bar = new("Frame", {
+        Size = UDim2.new(0, 2, 1, -8),
+        Position = UDim2.fromOffset(0, 4),
+        BackgroundColor3 = Theme.ACCENT,
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+    }, btn)
+    local label = new("TextLabel", {
+        Size = UDim2.new(1, -10, 1, 0),
+        Position = UDim2.fromOffset(10, 0),
+        BackgroundTransparency = 1,
+        Text = title,
+        Font = Enum.Font.Code,
+        TextSize = 13,
+        TextColor3 = Theme.MUTED,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, btn)
+
+    local page = new("Frame", {
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        Visible = false,
+    }, Content)
+
+    local subBar = new("Frame", {
+        Size = UDim2.new(1, 0, 0, 30),
+        BackgroundColor3 = Theme.PANEL,
+        BorderSizePixel = 0,
+    }, page)
+    local subList = new("Frame", {
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+    }, subBar)
+    new("UIListLayout", {
+        FillDirection = Enum.FillDirection.Horizontal,
+        SortOrder = Enum.SortOrder.LayoutOrder,
+        Padding = UDim.new(0, 4),
+    }, subList)
+    new("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingTop = UDim.new(0, 4) }, subList)
+
+    local subBody = new("Frame", {
+        Size = UDim2.new(1, 0, 1, -30),
+        Position = UDim2.fromOffset(0, 30),
+        BackgroundTransparency = 1,
+    }, page)
+
+    local tab = {
+        btn = btn, bar = bar, label = label, page = page,
+        subList = subList, subBody = subBody, subs = {}, currentSub = nil,
+    }
+
+    function tab:Select()
+        for _, t in pairs(Library.tabs) do
+            t.page.Visible = false
+            t.btn.BackgroundTransparency = 1
+            t.bar.BackgroundTransparency = 1
+            t.label.TextColor3 = Theme.MUTED
+        end
+        page.Visible = true
+        btn.BackgroundTransparency = 0
+        bar.BackgroundTransparency = 0
+        label.TextColor3 = Theme.TEXT
+        Library.current = tab
+        if tab.currentSub then tab.currentSub:Select() end
+    end
+
+    function tab:SubTab(name)
+        local sbtn = new("TextButton", {
+            Size = UDim2.fromOffset(70, 22),
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            Text = name,
+            Font = Enum.Font.Code,
+            TextSize = 12,
+            TextColor3 = Theme.MUTED,
+            AutoButtonColor = false,
+        }, subList)
+        local spage = new("ScrollingFrame", {
+            Size = UDim2.fromScale(1, 1),
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            ScrollBarThickness = 3,
+            CanvasSize = UDim2.new(0, 0, 0, 0),
+            AutomaticCanvasSize = Enum.AutomaticSize.Y,
+            Visible = false,
+        }, subBody)
+        local holder = new("Frame", {
+            Size = UDim2.new(1, -12, 0, 0),
+            Position = UDim2.fromOffset(6, 6),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+        }, spage)
+        new("UIListLayout", {
+            FillDirection = Enum.FillDirection.Horizontal,
+            SortOrder = Enum.SortOrder.LayoutOrder,
+            Padding = UDim.new(0, 2),
+            Wraps = true,
+        }, holder)
+        new("UIPadding", { PaddingBottom = UDim.new(0, 2) }, holder)
+
+        local sub = { btn = sbtn, page = spage, holder = holder }
+
+        function sub:Select()
+            for _, s in pairs(tab.subs) do
+                s.page.Visible = false
+                s.btn.TextColor3 = Theme.MUTED
+            end
+            spage.Visible = true
+            sbtn.TextColor3 = Theme.TEXT
+            tab.currentSub = sub
+        end
+
+        function sub:Section(title, widthScale)
+            local sect = new("Frame", {
+                Size = UDim2.new(widthScale or 0.48, -4, 0, 0),
+                AutomaticSize = Enum.AutomaticSize.Y,
+                BackgroundColor3 = Theme.SECTION,
+                BorderSizePixel = 0,
+            }, holder)
+            stroke(sect)
+            new("TextLabel", {
+                Size = UDim2.new(1, -12, 0, 14),
+                Position = UDim2.fromOffset(8, 2),
+                BackgroundTransparency = 1,
+                Text = title or "section",
+                Font = Enum.Font.Code,
+                TextSize = 11,
+                TextColor3 = Theme.MUTED,
+                TextXAlignment = Enum.TextXAlignment.Left,
+            }, sect)
+            local body = new("Frame", {
+                Size = UDim2.new(1, -12, 0, 0),
+                Position = UDim2.fromOffset(8, 16),
+                AutomaticSize = Enum.AutomaticSize.Y,
+                BackgroundTransparency = 1,
+            }, sect)
+            new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 0) }, body)
+            new("UIPadding", { PaddingBottom = UDim.new(0, 2) }, body)
+
+            local api = {}
+            function api:Label(opts)
+                new("TextLabel", {
+                    Size = UDim2.new(1, 0, 0, 16),
+                    BackgroundTransparency = 1,
+                    Text = opts.Text or "",
+                    Font = Enum.Font.Code,
+                    TextSize = 12,
+                    TextColor3 = Theme.MUTED,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                }, body)
+            end
+            function api:Toggle(opts)
+                local row = new("Frame", { Size = UDim2.new(1, 0, 0, ROW_H), BackgroundTransparency = 1 }, body)
+                new("TextLabel", {
+                    Size = UDim2.new(1, -36, 1, 0),
+                    BackgroundTransparency = 1,
+                    Text = opts.Name or "toggle",
+                    Font = Enum.Font.Code,
+                    TextSize = 12,
+                    TextColor3 = Theme.TEXT,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                }, row)
+                local box = new("Frame", {
+                    Size = UDim2.fromOffset(28, 14),
+                    Position = UDim2.new(1, -28, 0.5, -7),
+                    BackgroundColor3 = Theme.HOVER,
+                    BorderSizePixel = 0,
+                }, row)
+                stroke(box)
+                local knob = new("Frame", {
+                    Size = UDim2.fromOffset(10, 10),
+                    Position = UDim2.fromOffset(2, 2),
+                    BackgroundColor3 = Theme.MUTED,
+                    BorderSizePixel = 0,
+                }, box)
+                local on = opts.Default and true or false
+                if opts.Flag and Flags[opts.Flag] ~= nil then
+                    on = Flags[opts.Flag] and true or false
+                end
+                local function paint()
+                    box.BackgroundColor3 = on and Theme.ACCENT or Theme.HOVER
+                    knob.Position = on and UDim2.fromOffset(16, 2) or UDim2.fromOffset(2, 2)
+                    knob.BackgroundColor3 = on and Color3.new(1,1,1) or Theme.MUTED
+                end
+                paint()
+                if opts.Flag then
+                    Flags[opts.Flag] = on
+                    FlagBinders[opts.Flag] = function(val, fireCb)
+                        on = val and true or false
+                        Flags[opts.Flag] = on
+                        paint()
+                        -- when loading config, fire real callback so features turn on
+                        if fireCb ~= false and opts.Callback then
+                            pcall(opts.Callback, on)
+                        end
+                    end
+                end
+                local hit = new("TextButton", {
+                    Size = UDim2.fromScale(1, 1),
+                    BackgroundTransparency = 1,
+                    Text = "",
+                    AutoButtonColor = false,
+                }, row)
+                hit.MouseButton1Down:Connect(function()
+                    box.BackgroundColor3 = Color3.fromRGB(80, 80, 80)
+                end)
+                hit.MouseButton1Click:Connect(function()
+                    on = not on
+                    if opts.Flag then Flags[opts.Flag] = on end
+                    paint()
+                    if opts.Callback then pcall(opts.Callback, on) end
+                end)
+            end
+
+            function api:Slider(opts)
+                local row = new("Frame", { Size = UDim2.new(1, 0, 0, 28), BackgroundTransparency = 1 }, body)
+                local title = new("TextLabel", {
+                    Size = UDim2.new(1, -40, 0, 14),
+                    BackgroundTransparency = 1,
+                    Text = opts.Name or "slider",
+                    Font = Enum.Font.Code,
+                    TextSize = 12,
+                    TextColor3 = Theme.TEXT,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                }, row)
+                local valLbl = new("TextLabel", {
+                    Size = UDim2.fromOffset(40, 14),
+                    Position = UDim2.new(1, -40, 0, 0),
+                    BackgroundTransparency = 1,
+                    Text = tostring(opts.Default or 0),
+                    Font = Enum.Font.Code,
+                    TextSize = 11,
+                    TextColor3 = Theme.MUTED,
+                    TextXAlignment = Enum.TextXAlignment.Right,
+                }, row)
+                local sliderTrack = new("Frame", {
+                    Size = UDim2.new(1, 0, 0, 6),
+                    Position = UDim2.fromOffset(0, 18),
+                    BackgroundColor3 = Theme.HOVER,
+                    BorderSizePixel = 0,
+                    Active = true,
+                }, row)
+                stroke(sliderTrack)
+                local fill = new("Frame", {
+                    Size = UDim2.new(0, 0, 1, 0),
+                    BackgroundColor3 = Theme.ACCENT,
+                    BorderSizePixel = 0,
+                }, sliderTrack)
+                local minv = opts.Min or 0
+                local maxv = opts.Max or 1
+                local step = opts.Step or 0.01
+                local value = opts.Default or minv
+                if opts.Flag and type(Flags[opts.Flag]) == "number" then
+                    value = Flags[opts.Flag]
+                end
+                local function set(v, fire)
+                    v = math.clamp(v, minv, maxv)
+                    if step >= 1 then
+                        v = math.floor(v / step + 0.5) * step
+                    else
+                        local inv = 1 / step
+                        v = math.floor(v * inv + 0.5) / inv
+                    end
+                    value = v
+                    local a = (maxv == minv) and 0 or ((v - minv) / (maxv - minv))
+                    fill.Size = UDim2.new(a, 0, 1, 0)
+                    valLbl.Text = (step >= 1) and tostring(math.floor(v + 0.5)) or string.format("%.2f", v)
+                    if opts.Flag then Flags[opts.Flag] = v end
+                    if fire and opts.Callback then pcall(opts.Callback, v) end
+                end
+                set(value, false)
+                if opts.Flag then
+                    FlagBinders[opts.Flag] = function(val)
+                        if type(val) == "number" then set(val, false) end
+                    end
+                end
+                local dragging = false
+                local function fromx(x)
+                    local rel = math.clamp((x - sliderTrack.AbsolutePosition.X) / math.max(sliderTrack.AbsoluteSize.X, 1), 0, 1)
+                    set(minv + (maxv - minv) * rel, true)
+                end
+                sliderTrack.InputBegan:Connect(function(input)
+                    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                        dragging = true
+                        fromx(input.Position.X)
+                    end
+                end)
+                track(UserInputService.InputChanged:Connect(function(input)
+                    if not dragging then return end
+                    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+                        fromx(input.Position.X)
+                    end
+                end))
+                track(UserInputService.InputEnded:Connect(function(input)
+                    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                        dragging = false
+                    end
+                end))
+            end
+
+            function api:ColorPicker(opts)
+                local row = new("Frame", { Size = UDim2.new(1, 0, 0, ROW_H), BackgroundTransparency = 1 }, body)
+                new("TextLabel", {
+                    Size = UDim2.new(1, -28, 1, 0),
+                    BackgroundTransparency = 1,
+                    Text = opts.Name or "color",
+                    Font = Enum.Font.Code,
+                    TextSize = 12,
+                    TextColor3 = Theme.TEXT,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                }, row)
+                local col = opts.Default or Color3.new(1, 1, 1)
+                if opts.Flag and typeof(Flags[opts.Flag]) == "Color3" then
+                    col = Flags[opts.Flag]
+                end
+                local sw = new("TextButton", {
+                    Size = UDim2.fromOffset(18, 14),
+                    Position = UDim2.new(1, -18, 0.5, -7),
+                    BackgroundColor3 = col,
+                    BorderSizePixel = 0,
+                    Text = "",
+                    AutoButtonColor = false,
+                }, row)
+                stroke(sw)
+                local function apply(c, fire)
+                    col = c
+                    sw.BackgroundColor3 = c
+                    if opts.Flag then Flags[opts.Flag] = c end
+                    if fire and opts.Callback then pcall(opts.Callback, c) end
+                end
+                apply(col, false)
+                if opts.Flag then
+                    FlagBinders[opts.Flag] = function(val)
+                        if typeof(val) == "Color3" then apply(val, false) end
+                    end
+                end
+                local popup
+                local function close()
+                    if popup then popup:Destroy() popup = nil end
+                end
+                sw.MouseButton1Click:Connect(function()
+                    if popup then close() return end
+                    popup = new("Frame", {
+                        Size = UDim2.fromOffset(220, 190),
+                        Position = UDim2.fromOffset(sw.AbsolutePosition.X - 200, sw.AbsolutePosition.Y + 20),
+                        BackgroundColor3 = Theme.PANEL,
+                        BorderSizePixel = 0,
+                        ZIndex = 80,
+                    }, ScreenGui)
+                    stroke(popup)
+                    new("TextLabel", {
+                        Size = UDim2.new(1, -90, 0, 18),
+                        Position = UDim2.fromOffset(8, 4),
+                        BackgroundTransparency = 1,
+                        Text = "Color picker",
+                        Font = Enum.Font.Code,
+                        TextSize = 11,
+                        TextColor3 = Theme.MUTED,
+                        TextXAlignment = Enum.TextXAlignment.Left,
+                        ZIndex = 81,
+                    }, popup)
+                    local closeX = new("TextButton", {
+                        Size = UDim2.fromOffset(20, 18),
+                        Position = UDim2.new(1, -22, 0, 3),
+                        BackgroundTransparency = 1,
+                        Text = "x",
+                        Font = Enum.Font.Code,
+                        TextSize = 14,
+                        TextColor3 = Theme.MUTED,
+                        AutoButtonColor = false,
+                        ZIndex = 82,
+                    }, popup)
+                    closeX.MouseButton1Click:Connect(close)
+                    local h, s, v = Color3.toHSV(col)
+                    if h ~= h then h = 0 end
+                    if s ~= s then s = 0 end
+                    if v ~= v then v = 1 end
+                    -- hue base + white overlay (S) + black overlay (V)
+                    local sv = new("ImageButton", {
+                        Size = UDim2.fromOffset(150, 120),
+                        Position = UDim2.fromOffset(8, 26),
+                        BackgroundColor3 = Color3.fromHSV(h, 1, 1),
+                        BorderSizePixel = 0,
+                        AutoButtonColor = false,
+                        ZIndex = 81,
+                    }, popup)
+                    local svWhite = new("Frame", {
+                        Size = UDim2.fromScale(1, 1),
+                        BackgroundColor3 = Color3.new(1, 1, 1),
+                        BorderSizePixel = 0,
+                        ZIndex = 81,
+                    }, sv)
+                    local svGradW = Instance.new("UIGradient")
+                    -- left opaque white -> right fully transparent (shows pure hue)
+                    svGradW.Transparency = NumberSequence.new({
+                        NumberSequenceKeypoint.new(0, 0),
+                        NumberSequenceKeypoint.new(1, 1),
+                    })
+                    svGradW.Parent = svWhite
+                    local svBlack = new("Frame", {
+                        Size = UDim2.fromScale(1, 1),
+                        BackgroundColor3 = Color3.new(0, 0, 0),
+                        BorderSizePixel = 0,
+                        ZIndex = 82,
+                    }, sv)
+                    local svGradB = Instance.new("UIGradient")
+                    svGradB.Rotation = 90
+                    -- top transparent -> bottom opaque black
+                    svGradB.Transparency = NumberSequence.new({
+                        NumberSequenceKeypoint.new(0, 1),
+                        NumberSequenceKeypoint.new(1, 0),
+                    })
+                    svGradB.Parent = svBlack
+                    local hueBar = new("ImageButton", {
+                        Size = UDim2.fromOffset(16, 120),
+                        Position = UDim2.fromOffset(166, 26),
+                        BackgroundColor3 = Color3.new(1,1,1),
+                        BorderSizePixel = 0,
+                        AutoButtonColor = false,
+                        ZIndex = 81,
+                    }, popup)
+                    local hueGrad = Instance.new("UIGradient")
+                    hueGrad.Rotation = 90
+                    hueGrad.Color = ColorSequence.new({
+                        ColorSequenceKeypoint.new(0, Color3.fromRGB(255,0,0)),
+                        ColorSequenceKeypoint.new(0.17, Color3.fromRGB(255,255,0)),
+                        ColorSequenceKeypoint.new(0.33, Color3.fromRGB(0,255,0)),
+                        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(0,255,255)),
+                        ColorSequenceKeypoint.new(0.67, Color3.fromRGB(0,0,255)),
+                        ColorSequenceKeypoint.new(0.83, Color3.fromRGB(255,0,255)),
+                        ColorSequenceKeypoint.new(1, Color3.fromRGB(255,0,0)),
+                    })
+                    hueGrad.Parent = hueBar
+                    local cursor = new("Frame", {
+                        Size = UDim2.fromOffset(8, 8),
+                        AnchorPoint = Vector2.new(0.5, 0.5),
+                        BackgroundColor3 = Color3.new(1,1,1),
+                        BorderSizePixel = 0,
+                        ZIndex = 90,
+                    }, sv)
+                    stroke(cursor, Color3.new(0,0,0))
+                    local function paint()
+                        sv.BackgroundColor3 = Color3.fromHSV(h, 1, 1)
+                        cursor.Position = UDim2.new(s, 0, 1 - v, 0)
+                        apply(Color3.fromHSV(h, s, v), true)
+                    end
+                    paint()
+                    local function svInput(input)
+                        local p = input.Position
+                        local relx = math.clamp((p.X - sv.AbsolutePosition.X) / math.max(sv.AbsoluteSize.X, 1), 0, 1)
+                        local rely = math.clamp((p.Y - sv.AbsolutePosition.Y) / math.max(sv.AbsoluteSize.Y, 1), 0, 1)
+                        s, v = relx, 1 - rely
+                        paint()
+                    end
+                    local function hueInput(input)
+                        local p = input.Position
+                        local rely = math.clamp((p.Y - hueBar.AbsolutePosition.Y) / math.max(hueBar.AbsoluteSize.Y, 1), 0, 1)
+                        h = rely
+                        paint()
+                    end
+                    local draggingSV, draggingHue = false, false
+                    sv.InputBegan:Connect(function(input)
+                        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                            draggingSV = true
+                            svInput(input)
+                        end
+                    end)
+                    hueBar.InputBegan:Connect(function(input)
+                        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                            draggingHue = true
+                            hueInput(input)
+                        end
+                    end)
+                    UserInputService.InputChanged:Connect(function(input)
+                        if draggingSV then svInput(input) end
+                        if draggingHue then hueInput(input) end
+                    end)
+                    UserInputService.InputEnded:Connect(function(input)
+                        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                            draggingSV, draggingHue = false, false
+                        end
+                    end)
+                    local hexBox = new("TextBox", {
+                        Size = UDim2.fromOffset(120, 18),
+                        Position = UDim2.fromOffset(8, 154),
+                        BackgroundColor3 = Theme.HOVER,
+                        BorderSizePixel = 0,
+                        Text = string.format("%02X%02X%02X", math.floor(col.R*255), math.floor(col.G*255), math.floor(col.B*255)),
+                        Font = Enum.Font.Code,
+                        TextSize = 11,
+                        TextColor3 = Theme.TEXT,
+                        ClearTextOnFocus = false,
+                        ZIndex = 81,
+                    }, popup)
+                    stroke(hexBox)
+                    hexBox.FocusLost:Connect(function()
+                        local t = hexBox.Text:gsub("#", ""):gsub("%s", "")
+                        if #t == 6 then
+                            local r, g, b = tonumber(t:sub(1,2), 16), tonumber(t:sub(3,4), 16), tonumber(t:sub(5,6), 16)
+                            if r and g and b then
+                                apply(Color3.fromRGB(r, g, b), true)
+                                h, s, v = Color3.toHSV(col)
+                                if h ~= h then h = 0 end
+                                if s ~= s then s = 0 end
+                                if v ~= v then v = 1 end
+                                paint()
+                            end
+                        end
+                    end)
+                    local rbBtn = new("TextButton", {
+                        Size = UDim2.fromOffset(58, 16),
+                        Position = UDim2.fromOffset(118, 5),
+                        BackgroundColor3 = Theme.HOVER,
+                        BorderSizePixel = 0,
+                        Text = "rainbow",
+                        Font = Enum.Font.Code,
+                        TextSize = 10,
+                        TextColor3 = Theme.TEXT,
+                        AutoButtonColor = false,
+                        ZIndex = 81,
+                    }, popup)
+                    stroke(rbBtn)
+                    local rbId = opts.Flag or (opts.Name or "c") .. tostring(math.random(1, 1e9))
+                    if not RainbowColors[rbId] then
+                        RainbowColors[rbId] = {
+                            on = false,
+                            set = function(c)
+                                apply(c, true)
+                                sw.BackgroundColor3 = c
+                            end,
+                        }
+                    end
+                    rbBtn.MouseButton1Click:Connect(function()
+                        local e = RainbowColors[rbId]
+                        e.on = not e.on
+                        rbBtn.TextColor3 = e.on and Color3.fromRGB(255, 120, 200) or Theme.TEXT
+                    end)
+                end)
+            end
+
+            function api:Button(opts)
+                local b = new("TextButton", {
+                    Size = UDim2.new(1, 0, 0, 18),
+                    BackgroundColor3 = Theme.HOVER,
+                    BorderSizePixel = 0,
+                    Text = opts.Name or "button",
+                    Font = Enum.Font.Code,
+                    TextSize = 12,
+                    TextColor3 = Theme.TEXT,
+                    AutoButtonColor = false,
+                }, body)
+                stroke(b)
+                b.MouseButton1Down:Connect(function()
+                    b.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+                    b.TextColor3 = Color3.fromRGB(255, 255, 255)
+                end)
+                b.MouseButton1Up:Connect(function()
+                    b.BackgroundColor3 = Theme.HOVER
+                    b.TextColor3 = Theme.TEXT
+                end)
+                b.MouseLeave:Connect(function()
+                    b.BackgroundColor3 = Theme.HOVER
+                    b.TextColor3 = Theme.TEXT
+                end)
+                b.MouseButton1Click:Connect(function()
+                    b.BackgroundColor3 = Color3.fromRGB(70, 70, 70)
+                    task.delay(0.08, function()
+                        if b and b.Parent then
+                            b.BackgroundColor3 = Theme.HOVER
+                            b.TextColor3 = Theme.TEXT
+                        end
+                    end)
+                    if opts.Callback then pcall(opts.Callback) end
+                end)
+            end
+            function api:Keybind(opts)
+                local row = new("Frame", { Size = UDim2.new(1, 0, 0, ROW_H), BackgroundTransparency = 1 }, body)
+                new("TextLabel", {
+                    Size = UDim2.new(1, -70, 1, 0),
+                    BackgroundTransparency = 1,
+                    Text = opts.Name or "key",
+                    Font = Enum.Font.Code,
+                    TextSize = 13,
+                    TextColor3 = Theme.TEXT,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                }, row)
+                local key = opts.Default or Enum.KeyCode.RightControl
+                local kb = new("TextButton", {
+                    Size = UDim2.fromOffset(64, 18),
+                    Position = UDim2.new(1, -64, 0.5, -9),
+                    BackgroundColor3 = Theme.HOVER,
+                    BorderSizePixel = 0,
+                    Text = key.Name,
+                    Font = Enum.Font.Code,
+                    TextSize = 11,
+                    TextColor3 = Theme.MUTED,
+                    AutoButtonColor = false,
+                }, row)
+                stroke(kb)
+                local listening = false
+                kb.MouseButton1Click:Connect(function()
+                    listening = true
+                    kb.Text = "..."
+                end)
+                track(UserInputService.InputBegan:Connect(function(input, gpe)
+                    if not listening then return end
+                    if input.KeyCode ~= Enum.KeyCode.Unknown then
+                        key = input.KeyCode
+                        kb.Text = key.Name
+                        listening = false
+                        if opts.Callback then pcall(opts.Callback, key) end
+                    end
+                end))
+            end
+            return api
+        end
+
+        sbtn.MouseButton1Click:Connect(function() sub:Select() end)
+        table.insert(tab.subs, sub)
+        if #tab.subs == 1 then sub:Select() end
+        return sub
+    end
+
+    btn.MouseButton1Click:Connect(function() tab:Select() end)
+    table.insert(Library.tabs, tab)
+    return tab
+end
+
+-- ===================== FEATURES =====================
+local VFX = { folder = nil, colors = { snow = Color3.fromRGB(255,255,255), trail = Color3.new(1,1,1), bf = Color3.fromRGB(255,255,255) }, bfCount = 8, bfDist = 5.2, ltSpeed = 3.5, snowRate = 700, snowSpeed = 10 }
+local function vfxFolder()
+    if VFX.folder and VFX.folder.Parent then return VFX.folder end
+    local f = Instance.new("Folder")
+    f.Name = "OsinV2_VFX"
+    f.Parent = workspace
+    VFX.folder = f
+    return f
+end
+
+-- FOV
+function VFX.SetFOV(v)
+    VFX.fov = math.clamp(tonumber(v) or 70, 1, 120)
+    local cam = workspace.CurrentCamera
+    if cam and not VFX.origFOV then pcall(function() VFX.origFOV = cam.FieldOfView end) end
+    if not VFX.fovConn then
+        VFX.fovConn = track(RunService.RenderStepped:Connect(function()
+            if not VFX.fov then return end
+            local c = workspace.CurrentCamera
+            if c then pcall(function() c.FieldOfView = VFX.fov end) end
+        end))
+    end
+    pcall(function()
+        if workspace.CurrentCamera then workspace.CurrentCamera.FieldOfView = VFX.fov end
+    end)
+end
+function VFX.ClearFOV()
+    VFX.fov = nil
+    if VFX.fovConn then pcall(function() VFX.fovConn:Disconnect() end) VFX.fovConn = nil end
+    if workspace.CurrentCamera and VFX.origFOV then
+        pcall(function() workspace.CurrentCamera.FieldOfView = VFX.origFOV end)
+    end
+    VFX.origFOV = nil
+end
+
+-- Trail
+function VFX.StopTrail()
+    if VFX.trail then pcall(function() VFX.trail:Destroy() end) VFX.trail = nil end
+    if VFX.a0 then pcall(function() VFX.a0:Destroy() end) VFX.a0 = nil end
+    if VFX.a1 then pcall(function() VFX.a1:Destroy() end) VFX.a1 = nil end
+end
+function VFX.StartTrail()
+    VFX.StopTrail()
+    local hrp = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+    VFX.a0 = Instance.new("Attachment"); VFX.a0.Position = Vector3.new(0,0.5,0); VFX.a0.Parent = hrp
+    VFX.a1 = Instance.new("Attachment"); VFX.a1.Position = Vector3.new(0,-0.5,0); VFX.a1.Parent = hrp
+    local tr = Instance.new("Trail")
+    tr.Attachment0, tr.Attachment1 = VFX.a0, VFX.a1
+    tr.Lifetime = 0.35; tr.FaceCamera = true; tr.LightEmission = 0.4
+    tr.WidthScale = NumberSequence.new(0.6, 0)
+    tr.Transparency = NumberSequence.new(0.2, 1)
+    tr.Color = ColorSequence.new(VFX.colors.trail)
+    tr.Parent = hrp
+    VFX.trail = tr
+end
+
+-- Butterflies HQ
+function VFX.StopBF()
+    if VFX.bfConn then pcall(function() VFX.bfConn:Disconnect() end) VFX.bfConn = nil end
+    for _, b in ipairs(VFX.bfs or {}) do
+        if b.model then pcall(function() b.model:Destroy() end) end
+    end
+    VFX.bfs = {}
+end
+function VFX.StartBF()
+    VFX.StopBF()
+    VFX.bfs = {}
+    local count = math.clamp(math.floor(VFX.bfCount or 8), 1, 24)
+    for i = 1, count do
+        local model = Instance.new("Model")
+        model.Name = "OniBF"
+        model.Parent = vfxFolder()
+        -- thin elongated body
+        local body = Instance.new("Part")
+        body.Name = "Body"
+        body.Size = Vector3.new(0.04, 0.03, 0.12)
+        body.Material = Enum.Material.SmoothPlastic
+        body.Color = Color3.fromRGB(255, 255, 255)
+        body.Transparency = 0.35
+        body.Anchored = true
+        body.CanCollide = false
+        body.CastShadow = false
+        body.Parent = model
+        local function wing(name, size)
+            local w = Instance.new("Part")
+            w.Name = name
+            w.Size = size
+            w.Material = Enum.Material.Neon
+            w.Color = VFX.colors.bf or Color3.fromRGB(255,255,255)
+            w.Transparency = 0.55
+            w.Anchored = true
+            w.CanCollide = false
+            w.CastShadow = false
+            w.Parent = model
+            return w
+        end
+        table.insert(VFX.bfs, {
+            model = model, body = body,
+            LU = wing("LU", Vector3.new(0.26, 0.015, 0.30)),
+            LL = wing("LL", Vector3.new(0.18, 0.015, 0.22)),
+            RU = wing("RU", Vector3.new(0.26, 0.015, 0.30)),
+            RL = wing("RL", Vector3.new(0.18, 0.015, 0.22)),
+            phase = i * 0.9 + math.random() * 0.5,
+            bob = math.random() * math.pi * 2,
+        })
+    end
+    local t0 = os.clock()
+    VFX.bfConn = track(RunService.RenderStepped:Connect(function()
+        local root = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+        if not root then return end
+        local t = os.clock() - t0
+        local n = #VFX.bfs
+        local dist = VFX.bfDist or 5.2
+        local col = VFX.colors.bf or Color3.fromRGB(255,255,255)
+        for i, bf in ipairs(VFX.bfs) do
+            local ang = t * 0.7 + i * (math.pi * 2 / math.max(n, 1)) + bf.bob * 0.15
+            local r = dist + math.sin(t * 1.3 + bf.phase) * 0.7
+            local y = 1.3 + math.sin(t * 2.0 + bf.phase) * 1.1
+            local pos = root.Position + Vector3.new(math.cos(ang) * r, y, math.sin(ang) * r)
+            local look = Vector3.new(-math.sin(ang), math.sin(t * 1.5 + bf.phase) * 0.15, math.cos(ang))
+            local face = CFrame.new(pos, pos + look)
+            local flap = math.sin(t * 18 + bf.phase) * 0.7
+            local flap2 = math.sin(t * 18 + bf.phase + 0.4) * 0.5
+            bf.body.CFrame = face
+            bf.LU.CFrame = face * CFrame.new(-0.2, 0.03, 0) * CFrame.Angles(0.05, 0.1, flap)
+            bf.RU.CFrame = face * CFrame.new(0.2, 0.03, 0) * CFrame.Angles(0.05, -0.1, -flap)
+            bf.LL.CFrame = face * CFrame.new(-0.15, -0.02, 0.05) * CFrame.Angles(-0.12, 0.08, flap2)
+            bf.RL.CFrame = face * CFrame.new(0.15, -0.02, 0.05) * CFrame.Angles(-0.12, -0.08, -flap2)
+            for _, w in ipairs({bf.LU, bf.LL, bf.RU, bf.RL}) do w.Color = col end
+        end
+    end))
+end
+function VFX.RebuildBF()
+    if Flags.BF then VFX.StartBF() end
+end
+
+
+function VFX.StopLightning()
+    if VFX.ltConn then pcall(function() VFX.ltConn:Disconnect() end) VFX.ltConn = nil end
+end
+function VFX.DoLightning()
+    local root = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+    local base = root and root.Position or (workspace.CurrentCamera and workspace.CurrentCamera.CFrame.Position) or Vector3.zero
+    local ox, oz = (math.random()-0.5)*220, (math.random()-0.5)*220
+    local top = base + Vector3.new(ox, 70+math.random()*30, oz)
+    local bot = base + Vector3.new(ox+(math.random()-0.5)*10, 0, oz+(math.random()-0.5)*10)
+    local parts, last = {}, top
+    for i = 1, 12 do
+        local a = i / 12
+        local target = last:Lerp(bot, 0.16 + math.random()*0.1)
+        if i == 12 then target = bot end
+        target = target + Vector3.new((math.random()-0.5)*6, 0, (math.random()-0.5)*6)
+        local mid = (last + target) * 0.5
+        local dist = math.max((target - last).Magnitude, 0.2)
+        local thick = 0.35 + (1 - a) * 0.35
+        local p = Instance.new("Part")
+        p.Anchored = true; p.CanCollide = false; p.CastShadow = false
+        p.Material = Enum.Material.Neon
+        p.Color = Color3.fromRGB(230, 240, 255)
+        p.Size = Vector3.new(thick, thick, dist)
+        p.CFrame = CFrame.lookAt(mid, target)
+        p.Parent = vfxFolder()
+        local light = Instance.new("PointLight")
+        light.Color = Color3.fromRGB(190, 220, 255)
+        light.Brightness = 4 * (1 - a * 0.4)
+        light.Range = 28
+        light.Parent = p
+        table.insert(parts, p)
+        last = target
+    end
+    task.spawn(function()
+        for step = 1, 10 do
+            task.wait(0.035)
+            local tr = step / 10
+            for _, p in ipairs(parts) do
+                if p.Parent then
+                    p.Transparency = tr
+                    local pl = p:FindFirstChildOfClass("PointLight")
+                    if pl then pl.Brightness = (1 - tr) * 3 end
+                end
+            end
+        end
+        for _, p in ipairs(parts) do pcall(function() p:Destroy() end) end
+    end)
+end
+function VFX.StartLightning()
+    VFX.StopLightning()
+    local acc = 0
+    VFX.ltConn = track(RunService.Heartbeat:Connect(function(dt)
+        acc = acc + dt
+        local interval = math.max(0.6, VFX.ltSpeed or 3.5)
+        if acc >= interval then
+            acc = 0
+            VFX.DoLightning()
+            if math.random() < 0.3 then task.delay(0.1, VFX.DoLightning) end
+        end
+    end))
+end
+
+-- Snow square
+function VFX.StopSnow()
+    if VFX.snowConn then pcall(function() VFX.snowConn:Disconnect() end) VFX.snowConn = nil end
+    if VFX.snowParts then
+        for _, p in ipairs(VFX.snowParts) do pcall(function() p:Destroy() end) end
+    end
+    VFX.snowParts = {}
+    VFX.snowEmitters = {}
+    if VFX.snowPart then pcall(function() VFX.snowPart:Destroy() end) VFX.snowPart = nil end
+    VFX.snowEmit = nil
+end
+function VFX.StartSnow()
+    VFX.StopSnow()
+    VFX.snowParts = {}
+    VFX.snowEmitters = {}
+    local folder = vfxFolder()
+    local layers = {
+        { size = Vector3.new(320, 90, 320), rateMul = 0.5, speedMul = 0.75, partMul = 0.85, yOff = 55 },
+        { size = Vector3.new(240, 110, 240), rateMul = 0.4, speedMul = 1.0, partMul = 1.1, yOff = 70 },
+        { size = Vector3.new(180, 130, 180), rateMul = 0.3, speedMul = 1.25, partMul = 1.35, yOff = 90 },
+    }
+    local baseRate = VFX.snowRate or 700
+    local baseSpeed = VFX.snowSpeed or 10
+    local col = VFX.colors.snow or Color3.fromRGB(255, 255, 255)
+    for _, L in ipairs(layers) do
+        local part = Instance.new("Part")
+        part.Name = "OniSnowLayer"
+        part.Size = L.size
+        part.Transparency = 1
+        part.Anchored = true
+        part.CanCollide = false
+        part.CanTouch = false
+        part.CanQuery = false
+        part.CastShadow = false
+        part.Parent = folder
+        local att = Instance.new("Attachment")
+        att.Parent = part
+        local pe = Instance.new("ParticleEmitter")
+        pe.Name = "Snow"
+        pe.Texture = "rbxasset://textures/particles/smoke_main.dds"
+        pe.Rate = math.max(20, math.floor(baseRate * L.rateMul))
+        pe.Lifetime = NumberRange.new(5, 9)
+        local sp = baseSpeed * L.speedMul
+        pe.Speed = NumberRange.new(sp * 0.6, sp * 1.1)
+        pe.SpreadAngle = Vector2.new(12, 12)
+        pe.EmissionDirection = Enum.NormalId.Bottom
+        pe.Shape = Enum.ParticleEmitterShape.Box
+        pe.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+        pe.Size = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.08 * L.partMul),
+            NumberSequenceKeypoint.new(0.4, 0.12 * L.partMul),
+            NumberSequenceKeypoint.new(1, 0.04 * L.partMul),
+        })
+        pe.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.55),
+            NumberSequenceKeypoint.new(0.2, 0.25),
+            NumberSequenceKeypoint.new(0.8, 0.35),
+            NumberSequenceKeypoint.new(1, 1),
+        })
+        pe.Color = ColorSequence.new(col)
+        pe.LightEmission = 0.35
+        pe.LightInfluence = 0.15
+        pe.RotSpeed = NumberRange.new(-40, 40)
+        pe.Rotation = NumberRange.new(0, 360)
+        pe.Acceleration = Vector3.new(0, -6, 0)
+        pe.Drag = 0.35
+        pe.Enabled = true
+        pe.Parent = att
+        table.insert(VFX.snowParts, part)
+        table.insert(VFX.snowEmitters, { pe = pe, yOff = L.yOff, rateMul = L.rateMul, speedMul = L.speedMul, partMul = L.partMul })
+    end
+    VFX.snowConn = track(RunService.RenderStepped:Connect(function()
+        local origin
+        local root = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+        if root then
+            origin = root.Position
+        else
+            local cam = workspace.CurrentCamera
+            if not cam then return end
+            origin = cam.CFrame.Position
+        end
+        for i, part in ipairs(VFX.snowParts or {}) do
+            local meta = VFX.snowEmitters[i]
+            local yOff = meta and meta.yOff or 60
+            part.CFrame = CFrame.new(origin + Vector3.new(0, yOff, 0))
+        end
+    end))
+end
+function VFX.ApplySnowSettings()
+    local baseRate = VFX.snowRate or 700
+    local baseSpeed = VFX.snowSpeed or 10
+    local col = VFX.colors.snow or Color3.fromRGB(255, 255, 255)
+    for _, meta in ipairs(VFX.snowEmitters or {}) do
+        local pe = meta.pe
+        if pe and pe.Parent then
+            pe.Enabled = true
+            pe.Rate = math.max(20, math.floor(baseRate * (meta.rateMul or 1)))
+            local sp = baseSpeed * (meta.speedMul or 1)
+            pe.Speed = NumberRange.new(sp * 0.6, sp * 1.1)
+            pe.Color = ColorSequence.new(col)
+            local pm = meta.partMul or 1
+            pe.Size = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.08 * pm),
+                NumberSequenceKeypoint.new(0.4, 0.12 * pm),
+                NumberSequenceKeypoint.new(1, 0.04 * pm),
+            })
+        end
+    end
+end
+
+
+
+-- Oni World v1
+function VFX.StopOni()
+    if VFX.oniAtm then pcall(function() VFX.oniAtm:Destroy() end) VFX.oniAtm = nil end
+    if VFX.oniCC then pcall(function() VFX.oniCC:Destroy() end) VFX.oniCC = nil end
+    if VFX.oniBackup then
+        local b = VFX.oniBackup
+        pcall(function()
+            Lighting.Ambient = b.Ambient
+            Lighting.OutdoorAmbient = b.OutdoorAmbient
+            Lighting.ColorShift_Top = b.ColorShift_Top
+            Lighting.ColorShift_Bottom = b.ColorShift_Bottom
+        end)
+        VFX.oniBackup = nil
+    end
+end
+function VFX.StartOni()
+    VFX.StopOni()
+    VFX.oniBackup = {
+        Ambient = Lighting.Ambient, OutdoorAmbient = Lighting.OutdoorAmbient,
+        ColorShift_Top = Lighting.ColorShift_Top, ColorShift_Bottom = Lighting.ColorShift_Bottom,
+    }
+    local atm = Instance.new("Atmosphere")
+    atm.Density = 0.55; atm.Offset = 0.2
+    atm.Color = Color3.fromRGB(170, 35, 45)
+    atm.Decay = Color3.fromRGB(40, 10, 12)
+    atm.Glare = 0.15; atm.Haze = 2.2
+    atm.Parent = Lighting
+    local cc = Instance.new("ColorCorrectionEffect")
+    cc.TintColor = Color3.fromRGB(255, 90, 95)
+    cc.Contrast = 0.08; cc.Saturation = -0.05
+    cc.Parent = Lighting
+    Lighting.Ambient = Color3.fromRGB(40, 10, 14)
+    Lighting.OutdoorAmbient = Color3.fromRGB(55, 15, 18)
+    VFX.oniAtm, VFX.oniCC = atm, cc
+end
+
+function VFX.StopOni2()
+    if VFX.oni2Atm then pcall(function() VFX.oni2Atm:Destroy() end) VFX.oni2Atm = nil end
+    if VFX.oni2CC then pcall(function() VFX.oni2CC:Destroy() end) VFX.oni2CC = nil end
+    if VFX.oni2Backup then
+        local b = VFX.oni2Backup
+        pcall(function()
+            Lighting.Ambient = b.Ambient
+            Lighting.OutdoorAmbient = b.OutdoorAmbient
+            Lighting.ColorShift_Top = b.ColorShift_Top
+            Lighting.ColorShift_Bottom = b.ColorShift_Bottom
+            if b.FogColor then Lighting.FogColor = b.FogColor end
+            if b.FogStart then Lighting.FogStart = b.FogStart end
+            if b.FogEnd then Lighting.FogEnd = b.FogEnd end
+        end)
+        VFX.oni2Backup = nil
+    end
+end
+function VFX.StartOni2()
+    VFX.StopOni2()
+    VFX.oni2Backup = {
+        Ambient = Lighting.Ambient, OutdoorAmbient = Lighting.OutdoorAmbient,
+        ColorShift_Top = Lighting.ColorShift_Top, ColorShift_Bottom = Lighting.ColorShift_Bottom,
+        FogColor = Lighting.FogColor, FogStart = Lighting.FogStart, FogEnd = Lighting.FogEnd,
+    }
+    local atm = Instance.new("Atmosphere")
+    atm.Density = 0.55
+    atm.Offset = 0.18
+    -- soft light-blue fog, white decay
+    atm.Color = Color3.fromRGB(175, 210, 255)
+    atm.Decay = Color3.fromRGB(255, 255, 255)
+    atm.Glare = 0.06
+    atm.Haze = 2.4
+    atm.Parent = Lighting
+    local cc = Instance.new("ColorCorrectionEffect")
+    cc.Name = "OsinOni2CC"
+    cc.TintColor = Color3.fromRGB(200, 225, 255)
+    cc.Contrast = 0.02
+    cc.Saturation = 0.04
+    cc.Brightness = 0.04
+    cc.Parent = Lighting
+    Lighting.Ambient = Color3.fromRGB(150, 175, 210)
+    Lighting.OutdoorAmbient = Color3.fromRGB(170, 195, 230)
+    Lighting.ColorShift_Top = Color3.fromRGB(190, 215, 255)
+    Lighting.ColorShift_Bottom = Color3.fromRGB(255, 255, 255)
+    -- extra soft distance fog (light blue)
+    pcall(function()
+        Lighting.FogColor = Color3.fromRGB(180, 215, 255)
+        Lighting.FogStart = 40
+        Lighting.FogEnd = 280
+    end)
+    VFX.oni2Atm, VFX.oni2CC = atm, cc
+end
+
+-- Fullbright
+local FB = { on = false, backup = nil, conn = nil }
+function FB.Stop()
+    FB.on = false
+    if FB.conn then pcall(function() FB.conn:Disconnect() end) FB.conn = nil end
+    if FB.backup then
+        local b = FB.backup
+        pcall(function()
+            Lighting.Brightness = b.Brightness
+            Lighting.ClockTime = b.ClockTime
+            Lighting.GlobalShadows = b.GlobalShadows
+            Lighting.Ambient = b.Ambient
+            Lighting.OutdoorAmbient = b.OutdoorAmbient
+            Lighting.FogEnd = b.FogEnd
+            Lighting.FogStart = b.FogStart
+        end)
+        FB.backup = nil
+    end
+end
+FB.brightness = 2
+function FB.Apply()
+    pcall(function()
+        Lighting.Brightness = FB.brightness or 2
+        Lighting.ClockTime = 14
+        Lighting.GlobalShadows = false
+        local b = math.clamp((FB.brightness or 2) / 4, 0.3, 1)
+        local g = math.floor(120 + 120 * b)
+        Lighting.Ambient = Color3.fromRGB(g, g, g)
+        Lighting.OutdoorAmbient = Color3.fromRGB(g - 15, g - 15, g - 15)
+        Lighting.FogEnd = 1e5
+        Lighting.FogStart = 1e5
+    end)
+end
+function FB.Start()
+    FB.Stop()
+    FB.on = true
+    FB.backup = {
+        Brightness = Lighting.Brightness, ClockTime = Lighting.ClockTime,
+        GlobalShadows = Lighting.GlobalShadows, Ambient = Lighting.Ambient,
+        OutdoorAmbient = Lighting.OutdoorAmbient, FogEnd = Lighting.FogEnd, FogStart = Lighting.FogStart,
+    }
+    FB.Apply()
+    FB.conn = track(RunService.Heartbeat:Connect(function()
+        if FB.on then FB.Apply() end
+    end))
+end
+
+-- Crosshair
+local XH = { gui = nil, conn = nil, color = Color3.new(1,1,1), name = "OsinSense", style = "heartbeat", size = 1, outline = 1, textSize = 16 }
+function XH.Stop()
+    if XH.conn then pcall(function() XH.conn:Disconnect() end) XH.conn = nil end
+    if XH.gui then pcall(function() XH.gui:Destroy() end) XH.gui = nil end
+end
+function XH.Start()
+    XH.Stop()
+    local gui = new("ScreenGui", {
+        Name = "MysteryCrosshair",
+        ResetOnSpawn = false,
+        DisplayOrder = 2147483646,
+        IgnoreGuiInset = true,
+    }, host)
+    XH.gui = gui
+    local container = new("Frame", {
+        BackgroundTransparency = 1,
+        Size = UDim2.fromOffset(28, 28),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        ZIndex = 99,
+    }, gui)
+    local lines = {}
+    for _, n in ipairs({"Top", "Bottom", "Left", "Right"}) do
+        local line = new("Frame", {
+            BackgroundColor3 = XH.color,
+            BorderSizePixel = 0,
+            ZIndex = 99,
+        }, container)
+        local st = Instance.new("UIStroke")
+        st.Name = "Outline"
+        st.Color = Color3.new(0, 0, 0)
+        st.Thickness = XH.outline or 1.5
+        st.Parent = line
+        lines[n] = line
+    end
+    -- classic cross layout
+    lines.Top.Size = UDim2.fromOffset(3, -11)
+    lines.Top.Position = UDim2.new(0.5, -1.5, 0, 0)
+    lines.Bottom.Size = UDim2.fromOffset(3, -11)
+    lines.Bottom.Position = UDim2.new(0.5, -1.5, 1, 11)
+    lines.Left.Size = UDim2.fromOffset(-11, 3)
+    lines.Left.Position = UDim2.new(0, 0, 0.5, -1.5)
+    lines.Right.Size = UDim2.fromOffset(-11, 3)
+    lines.Right.Position = UDim2.new(1, 11, 0.5, -1.5)
+
+    local textLabel = new("TextLabel", {
+        Text = XH.name or "Osin",
+        Font = Enum.Font.Arcade,
+        TextSize = XH.textSize or 16,
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        Size = UDim2.fromOffset(0, 20),
+        AutomaticSize = Enum.AutomaticSize.X,
+        TextColor3 = XH.color,
+        ZIndex = 99,
+        TextXAlignment = Enum.TextXAlignment.Center,
+    }, gui)
+    local textStroke = Instance.new("UIStroke")
+    textStroke.Color = Color3.new(0, 0, 0)
+    textStroke.Thickness = XH.outline or 1.5
+    textStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+    textStroke.LineJoinMode = Enum.LineJoinMode.Round
+    textStroke.Parent = textLabel
+
+    local t, rot = 0, 0
+    XH.conn = track(RunService.RenderStepped:Connect(function(dt)
+        if not gui.Parent then return end
+        t = t + dt
+        local mp = UserInputService:GetMouseLocation()
+        container.Position = UDim2.fromOffset(mp.X, mp.Y)
+        textLabel.Text = XH.name or "Osin"
+        textLabel.TextSize = XH.textSize or 16
+        local bounds = TextService:GetTextSize(textLabel.Text, textLabel.TextSize, textLabel.Font, Vector2.new(1000, 50))
+        local tw = math.max(bounds.X, 1)
+        textLabel.Size = UDim2.fromOffset(tw + 4, 22)
+        textLabel.Position = UDim2.fromOffset(mp.X - (tw + 4) * 0.5, mp.Y + 28 + (XH.size or 1) * 6)
+
+        local cycle = (rot % 360) / 360
+        local slow = 0
+        if cycle > 0.8 then
+            slow = math.sin(((cycle - 0.8) / 0.2) * math.pi)
+        end
+        rot = (rot + dt * (280 - 225 * slow)) % 360
+        container.Rotation = rot
+
+        local pulse = ((math.sin(t * 5.2) * 0.5 + 0.5) ^ 1.8)
+        local scale = XH.size or 1
+        local len = (-11 - 20 * pulse) * scale
+        local thick = 3 * scale
+        lines.Top.Size = UDim2.fromOffset(thick, len)
+        lines.Top.Position = UDim2.new(0.5, -thick/2, 0, 0)
+        lines.Bottom.Size = UDim2.fromOffset(thick, len)
+        lines.Bottom.Position = UDim2.new(0.5, -thick/2, 1, -len)
+        lines.Left.Size = UDim2.fromOffset(len, thick)
+        lines.Left.Position = UDim2.new(0, 0, 0.5, -thick/2)
+        lines.Right.Size = UDim2.fromOffset(len, thick)
+        lines.Right.Position = UDim2.new(1, -len, 0.5, -thick/2)
+
+        local color = XH.color
+        if XH.style == "heartbeat" then
+            local beat = math.sin(t * 2.7) * 0.5 + 0.5
+            beat = beat * beat * (3 - 2 * beat)
+            color = Color3.new(XH.color.R * beat, XH.color.G * beat, XH.color.B * beat)
+        elseif XH.style == "rainbow" then
+            color = Color3.fromHSV((t * 0.15) % 1, 1, 1)
+        end
+        for _, l in pairs(lines) do
+            l.BackgroundColor3 = color
+            local st = l:FindFirstChild("Outline")
+            if st then st.Thickness = XH.outline or 1.5 end
+        end
+        textLabel.TextColor3 = color
+        textStroke.Thickness = XH.outline or 1.5
+    end))
+end
+
+-- Asset auras
+local Pack = {
+    colors = {},
+    list = {
+        {"Angel","98817877173339"},{"Horn","75177102426533"},{"Violet Aura","74893448537921"},
+        {"Halo","118142384623560"},{"Sakura","92744645717988"},{"Violet 2","126946453547787"},
+        {"yokai aura","97658130917593"},{"Starlight","134645216613107"},{"Heavenly","139300897520961"},
+        {"Ribbon","132069507632161"},{"Sakura 2","81755778619404"},{"Wind","80694081850877"},
+        {"Flow","119913533725648"},{"Star","73754563740680"},{"Lightning","92710653845209"},
+        {"Demon","132599296220865"},{"Energy","137709898506414"},{"Gravity","98227449689946"},
+        {"Skeleton","129465534368363"},{"Storm","139522666853077"},{"Glory","85639437175517"},
+    },
+    -- id -> { objects = {}, color = Color3 }
+    active = {},
+    cache = {},
+}
+local function isEffect(o)
+    return o:IsA("ParticleEmitter") or o:IsA("Beam") or o:IsA("Trail")
+        or o:IsA("PointLight") or o:IsA("SpotLight") or o:IsA("SurfaceLight")
+end
+function Pack.Clear(id)
+    if id then
+        local entry = Pack.active[id]
+        if entry then
+            for _, o in ipairs(entry.objects or {}) do pcall(function() o:Destroy() end) end
+            Pack.active[id] = nil
+        end
+        return
+    end
+    for aid, entry in pairs(Pack.active) do
+        for _, o in ipairs(entry.objects or {}) do pcall(function() o:Destroy() end) end
+    end
+    Pack.active = {}
+end
+function Pack.SetColor(id, c)
+    local entry = Pack.active[id]
+    if not entry then return end
+    entry.color = c
+    for _, o in ipairs(entry.objects or {}) do
+        if o and o.Parent then
+            local list = {o}
+            for _, d in ipairs(o:GetDescendants()) do table.insert(list, d) end
+            for _, e in ipairs(list) do
+                if isEffect(e) then
+                    if e:IsA("Light") then e.Color = c
+                    else pcall(function() e.Color = ColorSequence.new(c) end) end
+                end
+            end
+        end
+    end
+end
+function Pack.Load(id, color)
+    id = tostring(id):match("%d+")
+    if not id then return end
+    local char = LP.Character
+    if not char then
+        local ok, ch = pcall(function()
+            return LP.Character or LP.CharacterAdded:Wait()
+        end)
+        char = ok and ch or nil
+    end
+    if not char then
+        warn("[OsinSense] Pack.Load: no character")
+        return
+    end
+    pcall(function() char:WaitForChild("HumanoidRootPart", 8) end)
+    if typeof(game.GetObjects) ~= "function" then
+        warn("[OsinSense] GetObjects not available")
+        return
+    end
+    Pack.Clear(id)
+    local aura = Pack.cache[id]
+    if not aura then
+        local ok, res = pcall(function() return game:GetObjects("rbxassetid://"..id) end)
+        if not ok or type(res) ~= "table" or not res[1] then warn("[OsinSense] load fail", id) return end
+        aura = res[1]; Pack.cache[id] = aura
+    end
+    local clone = aura:Clone()
+    local parts = {}
+    if clone:IsA("BasePart") then table.insert(parts, clone) end
+    for _, d in ipairs(clone:GetDescendants()) do
+        if d:IsA("BasePart") then table.insert(parts, d) end
+    end
+    local pending = {}
+    for _, sp in ipairs(parts) do
+        local tp = char:FindFirstChild(sp.Name)
+        if tp and tp:IsA("BasePart") then
+            for _, ch in ipairs(sp:GetChildren()) do
+                if ch:IsA("Attachment") or isEffect(ch) then
+                    table.insert(pending, {obj=ch, tgt=tp})
+                end
+            end
+        end
+    end
+    if #pending == 0 then
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        if hrp then
+            for _, sp in ipairs(parts) do
+                for _, ch in ipairs(sp:GetChildren()) do
+                    if ch:IsA("Attachment") or isEffect(ch) then
+                        table.insert(pending, {obj=ch, tgt=hrp})
+                    end
+                end
+            end
+        end
+    end
+    local objects = {}
+    local useCol = color or Color3.new(1,1,1)
+    for _, e in ipairs(pending) do
+        e.obj.Parent = e.tgt
+        table.insert(objects, e.obj)
+        if isEffect(e.obj) then
+            if e.obj:IsA("Light") then e.obj.Color = useCol
+            else pcall(function() e.obj.Color = ColorSequence.new(useCol) end) end
+        end
+        for _, d in ipairs(e.obj:GetDescendants()) do
+            if isEffect(d) then
+                if d:IsA("Light") then d.Color = useCol
+                else pcall(function() d.Color = ColorSequence.new(useCol) end) end
+            end
+        end
+    end
+    clone:Destroy()
+    Pack.active[id] = { objects = objects, color = useCol }
+end
+track(LP.CharacterAdded:Connect(function(char)
+    local snap = {}
+    for id, entry in pairs(Pack.active) do
+        snap[id] = entry.color
+    end
+    Pack.active = {}
+    char:WaitForChild("HumanoidRootPart", 10)
+    task.wait(0.5)
+    if LP.Character ~= char then return end
+    for id, c in pairs(snap) do
+        Pack.Load(id, c)
+    end
+end))
+
+
+
+-- Config
+local Config = {
+    store = {},
+    current = "default",
+    autoload = "",
+}
+
+-- Executor-safe filesystem helpers
+local function FS_write(path, data)
+    local errs = {}
+    local candidates = {
+        function() writefile(path, data) end,
+        function() if syn and syn.write_file then syn.write_file(path, data) end end,
+        function() if isfile then writefile(path, data) end end,
+    }
+    for _, fn in ipairs(candidates) do
+        local ok, err = pcall(fn)
+        if ok then return true end
+        table.insert(errs, tostring(err))
+    end
+    return false, table.concat(errs, " | ")
+end
+
+local function FS_read(path)
+    local candidates = {
+        function() return readfile(path) end,
+        function() if syn and syn.read_file then return syn.read_file(path) end end,
+    }
+    for _, fn in ipairs(candidates) do
+        local ok, data = pcall(fn)
+        if ok and type(data) == "string" then return data end
+    end
+    return nil
+end
+
+local function FS_exists(path)
+    local ok, res = pcall(function()
+        if isfile then return isfile(path) end
+        return FS_read(path) ~= nil
+    end)
+    return ok and res and true or false
+end
+
+local function cfgFile(name)
+    return "Osin_cfg_" .. tostring(name) .. ".json"
+end
+local INDEX_FILE = "Osin_cfg_index.json"
+local AUTOLOAD_FILE = "Osin_autoload.txt"
+local AUTOEXEC_FILE = "Osin_autoexec.txt"
+
+local function safeJsonEncode(tbl)
+    local ok, out = pcall(function()
+        return game:GetService("HttpService"):JSONEncode(tbl)
+    end)
+    if ok then return out end
+    return nil, out
+end
+local function safeJsonDecode(str)
+    local ok, out = pcall(function()
+        return game:GetService("HttpService"):JSONDecode(str)
+    end)
+    if ok then return out end
+    return nil
+end
+
+local function saveIndex()
+    local names = {}
+    for n in pairs(Config.store) do table.insert(names, n) end
+    table.sort(names)
+    local payload = safeJsonEncode(names)
+    if payload then FS_write(INDEX_FILE, payload) end
+end
+
+local function loadIndex()
+    local raw = FS_read(INDEX_FILE)
+    if not raw then return {} end
+    local arr = safeJsonDecode(raw)
+    if type(arr) ~= "table" then return {} end
+    return arr
+end
+
+local function configEncode()
+    local function packColor(c)
+        if typeof(c) == "Color3" then
+            return { r = c.R, g = c.G, b = c.B }
+        end
+        return nil
+    end
+    local data = {
+        version = 3,
+        flags = {},
+        theme = {
+            BG = packColor(Theme.BG),
+            PANEL = packColor(Theme.PANEL),
+            SIDE = packColor(Theme.SIDE),
+            SECTION = packColor(Theme.SECTION),
+            TEXT = packColor(Theme.TEXT),
+            ACCENT = packColor(Theme.ACCENT),
+        },
+        xh = {
+            name = XH and XH.name or "Osin",
+            style = XH and XH.style or "heartbeat",
+            size = XH and XH.size or 1,
+            outline = XH and XH.outline or 1.5,
+            textSize = XH and XH.textSize or 16,
+            color = XH and packColor(XH.color) or nil,
+        },
+        vfx = {
+            snowRate = VFX and VFX.snowRate or 700,
+            snowSpeed = VFX and VFX.snowSpeed or 8,
+            bfCount = VFX and VFX.bfCount or 8,
+            bfDist = VFX and VFX.bfDist or 5.2,
+            ltSpeed = VFX and VFX.ltSpeed or 3.5,
+            colors = {},
+        },
+        world = {
+            res = Res and Res.value or 1,
+            sat = WorldFX and WorldFX.sat or 1,
+            refl = WorldFX and WorldFX.refl or 0,
+            fbBright = FB and FB.brightness or 2,
+        },
+        yokai = {
+            color = Yokai and packColor(Yokai.color) or packColor(Color3.new(1,1,1)),
+        },
+        packColors = {},
+        wm = nil,
+    }
+    if Pack and Pack.colors then
+        for id, c in pairs(Pack.colors) do
+            data.packColors[id] = packColor(c)
+        end
+    end
+    if VFX and VFX.colors then
+        for k, c in pairs(VFX.colors) do
+            data.vfx.colors[k] = packColor(c)
+        end
+    end
+    if WM then
+        data.wm = {
+            text = packColor(WM.textColor),
+            bg = packColor(WM.bgColor),
+            r1 = packColor(WM.rainbow and WM.rainbow[1]),
+            r2 = packColor(WM.rainbow and WM.rainbow[2]),
+            r3 = packColor(WM.rainbow and WM.rainbow[3]),
+            r4 = packColor(WM.rainbow and WM.rainbow[4]),
+        }
+    end
+    -- snapshot every flag
+    for k, v in pairs(Flags) do
+        if typeof(v) == "Color3" then
+            data.flags[k] = { __c = true, r = v.R, g = v.G, b = v.B }
+        elseif type(v) == "boolean" or type(v) == "number" or type(v) == "string" then
+            data.flags[k] = v
+        end
+    end
+    return data
+end
+
+local function unpackColor(t)
+    if type(t) == "table" and t.r ~= nil then
+        return Color3.new(t.r, t.g, t.b)
+    end
+    if type(t) == "table" and t[1] then
+        return Color3.new(t[1], t[2], t[3])
+    end
+    return nil
+end
+
+-- After flags restored, actually turn systems on/off
+local function configApplyFeatures()
+    print("[OsinSense] applying features from config...")
+    local function on(flag)
+        return Flags[flag] == true
+    end
+    pcall(function()
+        if on("Trail") then VFX.StartTrail() else VFX.StopTrail() end
+    end)
+    pcall(function()
+        if on("BF") then VFX.StartBF() else VFX.StopBF() end
+    end)
+    pcall(function()
+        if on("Lightning") then VFX.StartLightning() else VFX.StopLightning() end
+    end)
+    pcall(function()
+        if on("Snow") then VFX.StartSnow() else VFX.StopSnow() end
+    end)
+    pcall(function()
+        if on("Oni") then VFX.StartOni() else VFX.StopOni() end
+    end)
+    pcall(function()
+        if on("FOV") then VFX.SetFOV(tonumber(Flags.FOVValue) or 70) else VFX.ClearFOV() end
+    end)
+    pcall(function()
+        if on("XH") then XH.Start() else XH.Stop() end
+    end)
+    pcall(function()
+        if on("FB") then FB.Start() else FB.Stop() end
+    end)
+    pcall(function()
+        if on("Res") then Res.Start() else Res.Stop() end
+    end)
+    pcall(function()
+        if on("YokaiAura") then
+            if Yokai and Yokai.Start then Yokai.Start() end
+        else
+            if Yokai and Yokai.Stop then Yokai.Stop() end
+        end
+    end)
+    pcall(function()
+        if not Pack then return end
+        -- rebuild active auras from flags
+        local want = {}
+        for k, v in pairs(Flags) do
+            if type(k) == "string" and string.sub(k, 1, 5) == "Pack_" and v == true then
+                local id = string.sub(k, 6)
+                want[id] = true
+            end
+        end
+        -- clear ones that should be off
+        for id in pairs(Pack.active or {}) do
+            if not want[id] then
+                Pack.Clear(id)
+            end
+        end
+        -- load missing / re-apply
+        for id in pairs(want) do
+            local col = (Pack.colors and Pack.colors[id]) or Color3.new(1, 1, 1)
+            local ok, err = pcall(function()
+                Pack.Load(id, col)
+            end)
+            if not ok then
+                warn("[OsinSense] Pack.Load fail", id, err)
+            else
+                print("[OsinSense] Pack loaded", id)
+            end
+        end
+    end)
+    pcall(function()
+        if WorldFX and WorldFX.SetSaturation then WorldFX.SetSaturation(WorldFX.sat or 1) end
+        if WorldFX and WorldFX.SetReflection then
+            WorldFX.Backup()
+            WorldFX.SetReflection(WorldFX.refl or 0)
+        end
+    end)
+    print("[OsinSense] features applied")
+end
+
+local function configApply(data)
+    if type(data) ~= "table" then return end
+    -- theme
+    if data.theme then
+        for k, v in pairs(data.theme) do
+            local c = unpackColor(v)
+            if c then Theme[k] = c end
+        end
+        Theme.MUTED = Color3.new(Theme.TEXT.R * 0.55, Theme.TEXT.G * 0.55, Theme.TEXT.B * 0.55)
+        pcall(ApplyUIColors)
+    end
+    -- crosshair values
+    if data.xh and XH then
+        for k, v in pairs(data.xh) do
+            if k == "color" then
+                local c = unpackColor(v)
+                if c then XH.color = c end
+            else
+                XH[k] = v
+            end
+        end
+    end
+    -- vfx numbers + colors
+    if data.vfx and VFX then
+        for k, v in pairs(data.vfx) do
+            if k ~= "colors" then VFX[k] = v end
+        end
+        if data.vfx.colors and VFX.colors then
+            for k, v in pairs(data.vfx.colors) do
+                local c = unpackColor(v)
+                if c then VFX.colors[k] = c end
+            end
+        end
+    end
+    -- world
+    if data.world then
+        if Res and data.world.res then Res.value = data.world.res end
+        if WorldFX then
+            if data.world.sat ~= nil then WorldFX.sat = data.world.sat end
+            if data.world.refl ~= nil then WorldFX.refl = data.world.refl end
+        end
+        if FB and data.world.fbBright then FB.brightness = data.world.fbBright end
+    end
+    -- yokai color
+    if data.yokai and Yokai then
+        local c = unpackColor(data.yokai.color)
+        if c then Yokai.SetColor(c) end
+    end
+    if data.packColors and Pack then
+        Pack.colors = Pack.colors or {}
+        for id, v in pairs(data.packColors) do
+            local c = unpackColor(v)
+            if c then Pack.colors[id] = c end
+        end
+    end
+    -- watermark
+    if data.wm and WM then
+        local c
+        c = unpackColor(data.wm.text); if c then WM.textColor = c end
+        c = unpackColor(data.wm.bg); if c then WM.bgColor = c end
+        c = unpackColor(data.wm.r1); if c then WM.rainbow[1] = c end
+        c = unpackColor(data.wm.r2); if c then WM.rainbow[2] = c end
+        c = unpackColor(data.wm.r3); if c then WM.rainbow[3] = c end
+        c = unpackColor(data.wm.r4); if c then WM.rainbow[4] = c end
+        pcall(function() WM.Apply() end)
+    end
+    -- flags first + sync UI binders (fire callbacks so auras/fx actually start)
+    if data.flags then
+        for k, v in pairs(data.flags) do
+            if type(v) == "table" and v.__c then
+                Flags[k] = Color3.new(v.r, v.g, v.b)
+                if FlagBinders[k] then
+                    pcall(FlagBinders[k], Flags[k], false)
+                end
+            else
+                Flags[k] = v
+                if FlagBinders[k] and type(v) == "boolean" then
+                    -- fireCb=true -> runs toggle Callback (Pack.Load / Yokai.Start / etc)
+                    pcall(FlagBinders[k], v, true)
+                elseif FlagBinders[k] and type(v) == "number" then
+                    pcall(FlagBinders[k], v, false)
+                end
+            end
+        end
+    end
+    -- backup apply after character is ready (aura pack needs HRP)
+    task.defer(function()
+        local char = LP.Character
+        if not char or not char:FindFirstChild("HumanoidRootPart") then
+            pcall(function()
+                char = LP.Character or LP.CharacterAdded:Wait()
+                if char then char:WaitForChild("HumanoidRootPart", 10) end
+            end)
+            task.wait(0.35)
+        end
+        configApplyFeatures()
+    end)
+end
+
+function Config.RefreshFromDisk()
+    -- load index
+    for _, name in ipairs(loadIndex()) do
+        if type(name) == "string" and name ~= "" then
+            local raw = FS_read(cfgFile(name))
+            if raw then
+                local data = safeJsonDecode(raw)
+                if type(data) == "table" then
+                    Config.store[name] = data
+                end
+            end
+        end
+    end
+    -- also try listfiles for any Osin_cfg_*.json
+    pcall(function()
+        if listfiles then
+            for _, f in ipairs(listfiles("")) do
+                local name = tostring(f):match("Osin_cfg_([^/\\]+)%.json$")
+                if name then
+                    local raw = FS_read(f)
+                    if not raw then raw = FS_read("Osin_cfg_" .. name .. ".json") end
+                    if raw then
+                        local data = safeJsonDecode(raw)
+                        if type(data) == "table" then Config.store[name] = data end
+                    end
+                end
+            end
+        end
+    end)
+    -- autoload name
+    local al = FS_read(AUTOLOAD_FILE)
+    if al and al ~= "" then
+        Config.autoload = tostring(al):gsub("^%s+", ""):gsub("%s+$", "")
+    end
+    return Config.store
+end
+
+
+function Config.Delete(name)
+    name = tostring(name or "")
+    if name == "" then return false end
+    Config.store[name] = nil
+    pcall(function()
+        if delfile then delfile(cfgFile(name)) end
+    end)
+    saveIndex()
+    if Config.autoload == name then Config.SetAutoload("") end
+    return true
+end
+
+function Config.SetAutoload(name)
+    name = tostring(name or "")
+    Config.autoload = name
+    FS_write(AUTOLOAD_FILE, name)
+    return true
+end
+
+function Config.GetAutoexec()
+    return FS_read(AUTOEXEC_FILE) or ""
+end
+
+function Config.SetAutoexec(src)
+    return FS_write(AUTOEXEC_FILE, tostring(src or "")) and true or false
+end
+
+function Config.RunAutoexec()
+    local src = Config.GetAutoexec()
+    if not src or src == "" then return true end
+    local fn, err = loadstring(src)
+    if not fn then return false, err end
+    local ok, e = pcall(fn)
+    return ok, e
+end
+
+function Config.TryAutoload()
+    local n = FS_read(AUTOLOAD_FILE)
+    if type(n) == "string" then
+        n = n:gsub("^%s+", ""):gsub("%s+$", "")
+        if n ~= "" then
+            Config.autoload = n
+            return Config.Load(n)
+        end
+    end
+    return false
+end
+
+function Config.Save(name)
+    name = tostring(name or Config.current or "default")
+    name = name:gsub("^%s+", ""):gsub("%s+$", "")
+    name = name:gsub("[^%w%-%_ ]", "")
+    if name == "" then name = "default" end
+    Config.current = name
+
+    local okEnc, dataOrErr = pcall(configEncode)
+    if not okEnc then
+        warn("[OsinSense] encode fail:", dataOrErr)
+        return false, "encode fail: " .. tostring(dataOrErr)
+    end
+    local data = dataOrErr
+    Config.store[name] = data
+
+    local payload, jerr = safeJsonEncode(data)
+    if not payload then
+        return false, "json fail: " .. tostring(jerr)
+    end
+
+    local ok, err = FS_write(cfgFile(name), payload)
+    saveIndex()
+    if ok then
+        print("[OsinSense] saved", cfgFile(name))
+        return true
+    end
+    -- memory still has it
+    warn("[OsinSense] disk save failed:", err)
+    return false, "disk fail: " .. tostring(err) .. " (kept in memory)"
+end
+
+function Config.Load(name)
+    name = tostring(name or Config.current or "default")
+    name = name:gsub("^%s+", ""):gsub("%s+$", "")
+    local data = Config.store[name]
+    if not data then
+        local raw = FS_read(cfgFile(name))
+        if raw then
+            data = safeJsonDecode(raw)
+            if data then Config.store[name] = data end
+        end
+    end
+    if not data then
+        Config.RefreshFromDisk()
+        data = Config.store[name]
+    end
+    if not data then
+        return false, "not found"
+    end
+    Config.current = name
+    local ok, err = pcall(configApply, data)
+    if not ok then
+        warn("[OsinSense] apply fail:", err)
+        return false, "apply fail"
+    end
+    print("[OsinSense] loaded", name)
+    return true
+end
+
+function Config.Delete(name)
+    name = tostring(name or "")
+    Config.store[name] = nil
+    pcall(function()
+        if delfile then delfile(cfgFile(name)) end
+    end)
+    saveIndex()
+    if Config.current == name then Config.current = "default" end
+    return true
+end
+
+function Config.Create(name)
+    name = tostring(name or "config"):gsub("^%s+", ""):gsub("%s+$", "")
+    name = name:gsub("[^%w%-%_ ]", "")
+    if name == "" then name = "config" end
+    return Config.Save(name)
+end
+
+function Config.SetAutoload(name)
+    name = tostring(name or Config.current or "")
+    name = name:gsub("^%s+", ""):gsub("%s+$", "")
+    Config.autoload = name
+    local ok, err = FS_write(AUTOLOAD_FILE, name)
+    print("[OsinSense] autoload:", name, ok)
+    return ok, err
+end
+
+function Config.ClearAutoload()
+    Config.autoload = ""
+    FS_write(AUTOLOAD_FILE, "")
+    return true
+end
+
+function Config.Reset()
+    pcall(function() VFX.StopTrail() end)
+    pcall(function() VFX.StopBF() end)
+    pcall(function() VFX.StopLightning() end)
+    pcall(function() VFX.StopSnow() end)
+    pcall(function() VFX.StopOni() end)
+    pcall(function() VFX.StopOni2() end)
+    pcall(function() VFX.ClearFOV() end)
+    pcall(function() FB.Stop() end)
+    pcall(function() XH.Stop() end)
+    pcall(function() Pack.Clear(nil) end)
+    pcall(function() Yokai.Stop() end)
+    pcall(function() Res.Stop() end)
+    pcall(function() WorldFX.Stop() end)
+    pcall(function() Avatar.Reset() end)
+    for k in pairs(Flags) do Flags[k] = nil end
+    Theme.BG = Color3.fromRGB(12,12,12)
+    Theme.PANEL = Color3.fromRGB(17,17,17)
+    Theme.SIDE = Color3.fromRGB(14,14,14)
+    Theme.SECTION = Color3.fromRGB(20,20,20)
+    Theme.TEXT = Color3.fromRGB(200,200,200)
+    Theme.MUTED = Color3.fromRGB(110,110,110)
+    Theme.ACCENT = Color3.fromRGB(255,255,255)
+    pcall(ApplyUIColors)
+    return true
+end
+
+function Config.TryAutoload()
+    Config.RefreshFromDisk()
+    local name = Config.autoload
+    if not name or name == "" then
+        local raw = FS_read(AUTOLOAD_FILE)
+        if raw then
+            name = tostring(raw):gsub("^%s+", ""):gsub("%s+$", "")
+            Config.autoload = name
+        end
+    end
+    if name and name ~= "" then
+        print("[OsinSense] autoload try:", name)
+        return Config.Load(name)
+    end
+    return false
+end
+
+function Config.SetAutoExec(on)
+    local v = on and "1" or "0"
+    FS_write(AUTOEXEC_FILE, v)
+    pcall(function() if getgenv then getgenv().OsinAutoExec = on and true or false end end)
+    return true
+end
+
+function Config.IsAutoExec()
+    local raw = FS_read(AUTOEXEC_FILE)
+    if raw and tostring(raw):match("1") then return true end
+    local ok, v = pcall(function() return getgenv and getgenv().OsinAutoExec end)
+    return ok and v == true
+end
+
+
+
+
+
+
+
+-- Color / reflection world controls
+local WorldFX = { sat = 0, refl = 0, cc = nil, backup = nil }
+function WorldFX.EnsureCC()
+    if WorldFX.cc and WorldFX.cc.Parent then return WorldFX.cc end
+    local cc = Lighting:FindFirstChild("OsinColorCorrection")
+    if not cc then
+        cc = Instance.new("ColorCorrectionEffect")
+        cc.Name = "OsinColorCorrection"
+        cc.Saturation = 0
+        cc.Enabled = false
+        cc.Parent = Lighting
+    end
+    WorldFX.cc = cc
+    return cc
+end
+function WorldFX.SetSaturation(v)
+    WorldFX.sat = math.clamp(tonumber(v) or 0, -1, 2)
+    local cc = WorldFX.EnsureCC()
+    if WorldFX.sat == 0 then
+        cc.Saturation = 0
+        cc.Enabled = false
+    else
+        cc.Enabled = true
+        cc.Saturation = WorldFX.sat
+    end
+end
+function WorldFX.SetReflection(v)
+    WorldFX.refl = math.clamp(tonumber(v) or 0, 0, 1)
+    pcall(function()
+        Lighting.EnvironmentSpecularScale = WorldFX.refl
+        Lighting.EnvironmentDiffuseScale = math.clamp(WorldFX.refl * 0.85, 0, 1)
+    end)
+end
+function WorldFX.Stop()
+    if WorldFX.cc then
+        pcall(function() WorldFX.cc:Destroy() end)
+        WorldFX.cc = nil
+    end
+    pcall(function()
+        if WorldFX.backup then
+            Lighting.EnvironmentSpecularScale = WorldFX.backup.spec
+            Lighting.EnvironmentDiffuseScale = WorldFX.backup.diff
+        end
+    end)
+end
+function WorldFX.Backup()
+    if WorldFX.backup then return end
+    WorldFX.backup = {
+        spec = Lighting.EnvironmentSpecularScale,
+        diff = Lighting.EnvironmentDiffuseScale,
+    }
+end
+
+-- Resolution stretch (camera matrix scale)
+local Res = { on = false, value = 1, conn = nil }
+function Res.Stop()
+    Res.on = false
+    if Res.conn then pcall(function() Res.conn:Disconnect() end) Res.conn = nil end
+end
+function Res.Start()
+    Res.Stop()
+    Res.on = true
+    local cam = workspace.CurrentCamera
+    Res.conn = track(RunService.RenderStepped:Connect(function()
+        if not Res.on then return end
+        cam = workspace.CurrentCamera
+        if not cam then return end
+        local y = Res.value
+        if not y or y == 0 then y = 1 end
+        -- scale middle row of rotation (vertical stretch / squash)
+        pcall(function()
+            cam.CFrame = cam.CFrame * CFrame.new(0, 0, 0, 1, 0, 0, 0, y, 0, 0, 0, 1)
+        end)
+    end))
+end
+function Res.Set(v)
+    -- <1 = vertical stretch (skinny/tall), >1 = horizontal-ish squash look
+    Res.value = math.clamp(tonumber(v) or 1, 0.1, 1)
+end
+
+-- Yokai Aura = full Angel AuraEngine (white default, no floor heat, extra transparency)
+local Yokai = { color = Color3.new(1,1,1), engine = {} }
+
+do
+    local AuraEngine = {}
+    local state = {
+        loaded = false, tree = nil, instances = {}, baseValues = {}, roots = {},
+        rig = nil, currentName = nil, connections = {},
+    }
+    local BONE_MAP = {
+        Head = { "Head" },
+        UpperTorso = { "UpperTorso", "Torso" },
+        LowerTorso = { "LowerTorso" },
+        RightUpperArm = { "RightUpperArm", "Right Arm" },
+        RightLowerArm = { "RightLowerArm", "Right Arm" },
+        RightHand = { "RightHand", "Right Arm" },
+        LeftUpperArm = { "LeftUpperArm", "Left Arm" },
+        LeftLowerArm = { "LeftLowerArm", "Left Arm" },
+        LeftHand = { "LeftHand", "Left Arm" },
+        RightUpperLeg = { "RightUpperLeg", "Right Leg" },
+        RightLowerLeg = { "RightLowerLeg", "Right Leg" },
+        LeftUpperLeg = { "LeftUpperLeg", "Left Leg" },
+        LeftLowerLeg = { "LeftLowerLeg", "Left Leg" },
+        HumanoidRootPart = { "HumanoidRootPart" },
+        Torso = { "Torso", "UpperTorso" },
+    }
+    local function newInstance(className)
+        local ok, inst = pcall(function() return Instance.new(className) end)
+        if not ok or not inst then return nil end
+        return inst
+    end
+    local function resolveEnum(value, enumType)
+        if type(value) ~= "string" then return value end
+        local short = value:match("^Enum%.[^.]+%.(.+)$")
+        if not short then return value end
+        local enum = enumType
+        if not enum then
+            enum = Enum
+            for part in value:gmatch("Enum%.([^.]+)") do
+                enum = enum[part]
+                if not enum then break end
+            end
+        end
+        if type(enum) == "table" then
+            local v = enum[short]
+            if v ~= nil then return v end
+        end
+        return value
+    end
+    local function applyProp(inst, key, value)
+        local enumType
+        if key == "Material" then enumType = Enum.Material
+        elseif key == "Shape" and inst:IsA("BasePart") then enumType = Enum.PartType
+        elseif key == "Shape" and inst:IsA("ParticleEmitter") then enumType = Enum.ParticleEmitterShape
+        elseif key == "ShapeInOut" then enumType = Enum.ParticleEmitterShapeInOut
+        elseif key == "ShapeStyle" then enumType = Enum.ParticleEmitterShapeStyle
+        elseif key == "EmissionDirection" then enumType = Enum.NormalId
+        elseif key == "Orientation" then enumType = Enum.ParticleOrientation
+        elseif key == "FlipbookLayout" then enumType = Enum.ParticleFlipbookLayout
+        elseif key == "FlipbookMode" then enumType = Enum.ParticleFlipbookMode
+        elseif key == "TextureMode" then enumType = Enum.TextureMode
+        end
+        local resolved = resolveEnum(value, enumType)
+        local ok = pcall(function() inst[key] = resolved end)
+        return ok
+    end
+    local function resolveBone(node)
+        local candidates = BONE_MAP[node.name]
+        if not candidates then return nil end
+        for _, name in ipairs(candidates) do
+            local found = state.rig:FindFirstChild(name)
+            if found and found:IsA("BasePart") then return found end
+        end
+        return nil
+    end
+    local function weldToBone(part, bone)
+        if not (part and bone) then return false end
+        if not part.Parent then part.Parent = bone end
+        local weld = Instance.new("WeldConstraint")
+        weld.Part0 = part
+        weld.Part1 = bone
+        weld.Parent = part
+        return true
+    end
+
+    function AuraEngine.Unload()
+        for _, inst in pairs(state.instances) do
+            if inst and inst.Parent then pcall(function() inst:Destroy() end) end
+        end
+        for _, anchor in pairs(state.roots) do
+            if anchor and anchor.Parent then pcall(function() anchor:Destroy() end) end
+        end
+        for _, c in pairs(state.connections) do
+            pcall(function() c:Disconnect() end)
+        end
+        state.instances = {}
+        state.baseValues = {}
+        state.roots = {}
+        state.connections = {}
+        state.tree = nil
+        state.loaded = false
+        state.currentName = nil
+    end
+
+    function AuraEngine.Load(tree, character)
+        AuraEngine.Unload()
+        if type(tree) ~= "table" then return false end
+        state.tree = tree
+        state.rig = character or (LP and LP.Character)
+        if not state.rig then return false end
+        local nodes = tree.nodes or {}
+        local byId = {}
+        for _, node in ipairs(nodes) do byId[node.id] = node end
+
+        for _, node in ipairs(nodes) do
+            -- skip floor heat emitters (Ambient1/2/Stars under Floor)
+            if node.name == "Ambient1" or node.name == "Ambient2" or node.name == "Stars" or node.name == "Ambient" then
+                -- skip heat/ambient body glow
+            else
+                local inst = newInstance(node.class)
+                if inst then
+                    local props = node.props or {}
+                    local base = {}
+                    for key, value in pairs(props) do
+                        if key ~= "CFrame" then
+                            -- force white color sequences on particles/beams
+                            if key == "Color" and (node.class == "ParticleEmitter" or node.class == "Beam") then
+                                value = ColorSequence.new(Yokai.color)
+                            end
+                            -- extra transparency for wings/rings
+                            if key == "Transparency" and node.class == "ParticleEmitter" then
+                                if typeof(value) == "NumberSequence" then
+                                    local kp = {}
+                                    for _, k in ipairs(value.Keypoints) do
+                                        local tv = math.clamp(k.Value + 0.12, 0, 1)
+                                        table.insert(kp, NumberSequenceKeypoint.new(k.Time, tv, k.Envelope))
+                                    end
+                                    value = NumberSequence.new(kp)
+                                end
+                            end
+                            applyProp(inst, key, value)
+                            if type(value) == "number" then base[key] = value end
+                        end
+                    end
+                    state.instances[node.id] = inst
+                    state.baseValues[inst] = base
+                end
+            end
+        end
+
+        for _, node in ipairs(nodes) do
+            local inst = state.instances[node.id]
+            if inst then
+                if node.parent == 0 then
+                    local bone = resolveBone(node)
+                    if bone then
+                        inst.Name = "AuraRoot_" .. node.name
+                        if inst:IsA("BasePart") then
+                            inst.CanCollide = false
+                            inst.CanTouch = false
+                            inst.CanQuery = false
+                            inst.Massless = true
+                            inst.CastShadow = false
+                            inst.Transparency = 1
+                            inst.CFrame = bone.CFrame
+                        end
+                        inst.Parent = bone
+                        if inst:IsA("BasePart") then weldToBone(inst, bone) end
+                        state.roots[node.id] = inst
+                    end
+                else
+                    local parentNode = byId[node.parent]
+                    local parentInst = state.instances[node.parent]
+                    if inst:IsA("Attachment") and parentNode and parentNode.class == "Attachment" then
+                        local topNode = parentNode
+                        while topNode do
+                            local up = byId[topNode.parent]
+                            if not up or up.class ~= "Attachment" then break end
+                            topNode = up
+                        end
+                        local partNode = topNode and byId[topNode.parent]
+                        if partNode and partNode.class ~= "Attachment" then
+                            parentInst = state.instances[partNode.id]
+                        end
+                    end
+                    if parentInst then inst.Parent = parentInst end
+                end
+            end
+        end
+
+        for _, link in ipairs(tree.links or {}) do
+            local beam = state.instances[link[1]]
+            local a0 = state.instances[link[2]]
+            local a1 = state.instances[link[3]]
+            if beam and a0 and a1 then
+                pcall(function()
+                    beam.Attachment0 = a0
+                    beam.Attachment1 = a1
+                end)
+            end
+        end
+
+        for _, node in ipairs(nodes) do
+            local inst = state.instances[node.id]
+            if inst and inst:IsA("Attachment") then
+                local props = node.props or {}
+                if props.CFrame then
+                    pcall(function() inst.CFrame = props.CFrame end)
+                end
+            end
+        end
+
+        -- floor soft ring only (no heat textures) under HRP root 39
+        local hrpRoot = state.roots[39]
+        if hrpRoot then
+            local floorAtt = Instance.new("Attachment")
+            floorAtt.Name = "YokaiFloorSoft"
+            floorAtt.Position = Vector3.new(0, -2.75, 0)
+            floorAtt.Parent = hrpRoot
+            state.instances["floor_att"] = floorAtt
+            local pe = Instance.new("ParticleEmitter")
+            pe.Color = ColorSequence.new(Yokai.color)
+            pe.LightEmission = 0.7
+            pe.Lifetime = NumberRange.new(2.5, 2.5)
+            pe.Rate = 12
+            pe.Speed = NumberRange.new(0.001, 0.001)
+            pe.LockedToPart = true
+            pe.Orientation = Enum.ParticleOrientation.VelocityPerpendicular
+            pe.Size = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0),
+                NumberSequenceKeypoint.new(0.4, 2),
+                NumberSequenceKeypoint.new(1, 5),
+            })
+            pe.Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.75),
+                NumberSequenceKeypoint.new(0.5, 0.6),
+                NumberSequenceKeypoint.new(1, 1),
+            })
+            pe.Texture = "rbxassetid://8819682608"
+            pe.Parent = floorAtt
+            state.instances["floor_pe"] = pe
+        end
+
+        local torsoRoot = state.roots[18]
+        if torsoRoot then
+            local light = Instance.new("PointLight")
+            light.Name = "WingSoftLight"
+            light.Color = Yokai.color
+            light.Brightness = 0.45
+            light.Range = 9
+            light.Shadows = false
+            light.Parent = torsoRoot
+            state.instances["wing_light"] = light
+        end
+
+        state.loaded = true
+        state.currentName = tree.name
+
+        local lastFP = nil
+        local fpConn = RunService.RenderStepped:Connect(function()
+            if not state.loaded or not state.rig then return end
+            local cam = workspace.CurrentCamera
+            local head = state.rig:FindFirstChild("Head")
+            if not cam or not head then return end
+            local dist = (cam.CFrame.Position - head.Position).Magnitude
+            local isFP = dist < 1.8
+            if isFP == lastFP then return end
+            lastFP = isFP
+            for _, inst in pairs(state.instances) do
+                if inst and inst.Parent then
+                    if inst:IsA("ParticleEmitter") or inst:IsA("Beam") then
+                        inst.Enabled = not isFP
+                    elseif inst:IsA("PointLight") then
+                        inst.Enabled = not isFP
+                    end
+                end
+            end
+        end)
+        state.connections[#state.connections + 1] = fpConn
+        return true
+    end
+
+    function AuraEngine.SetColor(c)
+        Yokai.color = c
+        for _, inst in pairs(state.instances) do
+            if inst and inst.Parent then
+                if inst:IsA("ParticleEmitter") or inst:IsA("Beam") then
+                    pcall(function() inst.Color = ColorSequence.new(c) end)
+                elseif inst:IsA("PointLight") then
+                    pcall(function() inst.Color = c end)
+                end
+            end
+        end
+    end
+
+    Yokai.engine = AuraEngine
+end
+
+-- Angel TREE (white default; heat nodes skipped at load)
+local BLUE = Color3.new(1, 1, 1)
+local YOKAI_TREE = {
+name = "yokai",
+nodes = {
+{ id = 1, parent = 0, class = "Part", name = "Head", props = { Size = Vector3.new(2,1,1), Transparency = 1, Anchored = false, CanCollide = false, Massless = true } },
+{ id = 2, parent = 1, class = "Attachment", name = "Halo", props = { CFrame = CFrame.new(-0.25, 0.933, 0.259, 0.966, -0.25, 0.067, 0.259, 0.933, -0.25, 0, 0.259, 0.966) } },
+{ id = 3, parent = 2, class = "ParticleEmitter", name = "Ring2", props = {
+    Brightness = 2, Color = ColorSequence.new(BLUE), LightEmission = 1, LightInfluence = 0,
+    Lifetime = NumberRange.new(1,1), Rate = 7, Speed = NumberRange.new(0.001,0.001),
+    LockedToPart = true, Orientation = Enum.ParticleOrientation.VelocityPerpendicular,
+    RotSpeed = NumberRange.new(-400,400), Rotation = NumberRange.new(0,360),
+    Size = NumberSequence.new(2,3), Texture = "rbxassetid://8819682608",
+    Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(0.2,0.15),NumberSequenceKeypoint.new(0.8,0.15),NumberSequenceKeypoint.new(1,1)}),
+    Enabled = true,
+}},
+{ id = 4, parent = 2, class = "ParticleEmitter", name = "Ring1", props = {
+    Brightness = 2, Color = ColorSequence.new(BLUE), LightEmission = 1, LightInfluence = 0,
+    Lifetime = NumberRange.new(1,1), Rate = 7, Speed = NumberRange.new(0.001,0.001),
+    LockedToPart = true, Orientation = Enum.ParticleOrientation.VelocityPerpendicular,
+    RotSpeed = NumberRange.new(-400,400), Rotation = NumberRange.new(0,360),
+    Size = NumberSequence.new(2.5,3), Texture = "rbxassetid://8819682608",
+    Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(0.2,0.15),NumberSequenceKeypoint.new(0.8,0.15),NumberSequenceKeypoint.new(1,1)}),
+    Enabled = true,
+}},
+{ id = 5, parent = 0, class = "Part", name = "RightUpperArm", props = { Size = Vector3.new(1,2,1), Transparency = 1, CanCollide = false, Massless = true } },
+{ id = 6, parent = 5, class = "Attachment", name = "Beam1", props = { CFrame = CFrame.new(0.5,-1,0,1,0,0,0,0,1,0,-1,0) } },
+{ id = 7, parent = 6, class = "Beam", name = "Beam", props = {
+    Brightness = 8, Color = ColorSequence.new(BLUE), LightEmission = 1, LightInfluence = 0,
+    Texture = "rbxassetid://5059527230", TextureLength = 0.1, TextureMode = Enum.TextureMode.Stretch,
+    Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(0.5,0.92),NumberSequenceKeypoint.new(1,1)}),
+    Width0 = 2, Width1 = 2, Enabled = true,
+}},
+{ id = 8, parent = 6, class = "Attachment", name = "Attachment", props = { CFrame = CFrame.new(0,0,2) } },
+{ id = 9, parent = 5, class = "Attachment", name = "Beam3", props = { CFrame = CFrame.new(0,-1,-0.5,0,-1,0,0,0,1,-1,0,0) } },
+{ id = 10, parent = 9, class = "Beam", name = "Beam", props = {
+    Brightness = 8, Color = ColorSequence.new(BLUE), LightEmission = 1,
+    Texture = "rbxassetid://5059527230", TextureLength = 0.1, TextureMode = Enum.TextureMode.Stretch,
+    Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(0.5,0.92),NumberSequenceKeypoint.new(1,1)}),
+    Width0 = 2, Width1 = 2, Enabled = true,
+}},
+{ id = 11, parent = 9, class = "Attachment", name = "Attachment", props = { CFrame = CFrame.new(0,0,2) } },
+{ id = 12, parent = 5, class = "Attachment", name = "Beam2", props = { CFrame = CFrame.new(-0.5,-1,0,-1,0,0,0,0,1,0,1,0) } },
+{ id = 13, parent = 12, class = "Beam", name = "Beam", props = {
+    Brightness = 8, Color = ColorSequence.new(BLUE), LightEmission = 1,
+    Texture = "rbxassetid://5059527230", TextureLength = 0.1, TextureMode = Enum.TextureMode.Stretch,
+    Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(0.5,0.92),NumberSequenceKeypoint.new(1,1)}),
+    Width0 = 2, Width1 = 2, Enabled = true,
+}},
+{ id = 14, parent = 12, class = "Attachment", name = "Attachment", props = { CFrame = CFrame.new(0,0,2) } },
+{ id = 15, parent = 5, class = "Attachment", name = "Beam4", props = { CFrame = CFrame.new(0,-1,0.5,0,1,0,0,0,1,1,0,0) } },
+{ id = 16, parent = 15, class = "Attachment", name = "Attachment", props = { CFrame = CFrame.new(0,0,2) } },
+{ id = 17, parent = 15, class = "Beam", name = "Beam", props = {
+    Brightness = 8, Color = ColorSequence.new(BLUE), LightEmission = 1,
+    Texture = "rbxassetid://5059527230", TextureLength = 0.1, TextureMode = Enum.TextureMode.Stretch,
+    Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(0.5,0.92),NumberSequenceKeypoint.new(1,1)}),
+    Width0 = 2, Width1 = 2, Enabled = true,
+}},
+{ id = 18, parent = 0, class = "Part", name = "UpperTorso", props = { Size = Vector3.new(2,2,1), Transparency = 1, CanCollide = false, Massless = true } },
+{ id = 21, parent = 18, class = "Attachment", name = "LeftWing", props = { CFrame = CFrame.new(-2,0.5,1,0.966,0,0.259,0,1,0,-0.259,0,0.966) } },
+{ id = 22, parent = 21, class = "ParticleEmitter", name = "Wing", props = {
+    Brightness = 0.4, Color = ColorSequence.new(BLUE), LightEmission = 0.7, LightInfluence = 0,
+    Lifetime = NumberRange.new(2.5,2.5), Rate = 9, Speed = NumberRange.new(0.05,0.05),
+    LockedToPart = true, Orientation = Enum.ParticleOrientation.VelocityPerpendicular,
+    Rotation = NumberRange.new(-15,-15), Size = NumberSequence.new(3.1),
+    Texture = "rbxassetid://13267054240", EmissionDirection = Enum.NormalId.Back,
+    Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0,0.78),NumberSequenceKeypoint.new(0.15,0.62),NumberSequenceKeypoint.new(0.85,0.62),NumberSequenceKeypoint.new(1,0.82)}),
+    Enabled = true,
+}},
+{ id = 23, parent = 18, class = "Attachment", name = "RightWing", props = { CFrame = CFrame.new(2,0.5,1,0.966,0,-0.259,0,1,0,0.259,0,0.966) } },
+{ id = 24, parent = 23, class = "ParticleEmitter", name = "Wing", props = {
+    Brightness = 0.4, Color = ColorSequence.new(BLUE), LightEmission = 0.7, LightInfluence = 0,
+    Lifetime = NumberRange.new(2.5,2.5), Rate = 9, Speed = NumberRange.new(0.05,0.05),
+    LockedToPart = true, Orientation = Enum.ParticleOrientation.VelocityPerpendicular,
+    Rotation = NumberRange.new(-15,-15), Size = NumberSequence.new(3.1),
+    Texture = "rbxassetid://13267054240", EmissionDirection = Enum.NormalId.Front,
+    Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0,0.78),NumberSequenceKeypoint.new(0.15,0.62),NumberSequenceKeypoint.new(0.85,0.62),NumberSequenceKeypoint.new(1,0.82)}),
+    Enabled = true,
+}},
+{ id = 25, parent = 0, class = "Part", name = "LeftUpperArm", props = { Size = Vector3.new(1,2,1), Transparency = 1, CanCollide = false, Massless = true } },
+{ id = 26, parent = 25, class = "Attachment", name = "Beam3", props = { CFrame = CFrame.new(0,-1,-0.5,0,-1,0,0,0,1,-1,0,0) } },
+{ id = 27, parent = 26, class = "Attachment", name = "Attachment", props = { CFrame = CFrame.new(0,0,2) } },
+{ id = 28, parent = 26, class = "Beam", name = "Beam", props = {
+    Brightness = 8, Color = ColorSequence.new(BLUE), LightEmission = 1,
+    Texture = "rbxassetid://5059527230", TextureLength = 0.1, TextureMode = Enum.TextureMode.Stretch,
+    Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(0.5,0.92),NumberSequenceKeypoint.new(1,1)}),
+    Width0 = 2, Width1 = 2, Enabled = true,
+}},
+{ id = 29, parent = 25, class = "Attachment", name = "Beam4", props = { CFrame = CFrame.new(0,-1,0.5,0,1,0,0,0,1,1,0,0) } },
+{ id = 30, parent = 29, class = "Beam", name = "Beam", props = {
+    Brightness = 8, Color = ColorSequence.new(BLUE), LightEmission = 1,
+    Texture = "rbxassetid://5059527230", TextureLength = 0.1, TextureMode = Enum.TextureMode.Stretch,
+    Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(0.5,0.92),NumberSequenceKeypoint.new(1,1)}),
+    Width0 = 2, Width1 = 2, Enabled = true,
+}},
+{ id = 31, parent = 29, class = "Attachment", name = "Attachment", props = { CFrame = CFrame.new(0,0,2) } },
+{ id = 32, parent = 25, class = "Attachment", name = "Beam2", props = { CFrame = CFrame.new(-0.5,-1,0,-1,0,0,0,0,1,0,1,0) } },
+{ id = 33, parent = 32, class = "Attachment", name = "Attachment", props = { CFrame = CFrame.new(0,0,2) } },
+{ id = 34, parent = 32, class = "Beam", name = "Beam", props = {
+    Brightness = 8, Color = ColorSequence.new(BLUE), LightEmission = 1,
+    Texture = "rbxassetid://5059527230", TextureLength = 0.1, TextureMode = Enum.TextureMode.Stretch,
+    Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(0.5,0.92),NumberSequenceKeypoint.new(1,1)}),
+    Width0 = 2, Width1 = 2, Enabled = true,
+}},
+{ id = 35, parent = 25, class = "Attachment", name = "Beam1", props = { CFrame = CFrame.new(0.5,-1,0,1,0,0,0,0,1,0,-1,0) } },
+{ id = 36, parent = 35, class = "Beam", name = "Beam", props = {
+    Brightness = 8, Color = ColorSequence.new(BLUE), LightEmission = 1,
+    Texture = "rbxassetid://5059527230", TextureLength = 0.1, TextureMode = Enum.TextureMode.Stretch,
+    Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(0.5,0.92),NumberSequenceKeypoint.new(1,1)}),
+    Width0 = 2, Width1 = 2, Enabled = true,
+}},
+{ id = 37, parent = 35, class = "Attachment", name = "Attachment", props = { CFrame = CFrame.new(0,0,2) } },
+{ id = 39, parent = 0, class = "Part", name = "HumanoidRootPart", props = { Size = Vector3.new(2,2,1), Transparency = 1, CanCollide = false, Massless = true } },
+},
+links = {
+{ 7, 6, 8 }, { 10, 9, 11 }, { 13, 12, 14 }, { 17, 15, 16 },
+{ 28, 26, 27 }, { 30, 29, 31 }, { 34, 32, 33 }, { 36, 35, 37 },
+},
+}
+
+function Yokai.Start()
+    local ch = LP.Character
+    if ch then Yokai.engine.Load(YOKAI_TREE, ch) end
+end
+function Yokai.Stop()
+    Yokai.engine.Unload()
+end
+function Yokai.SetColor(c)
+    Yokai.engine.SetColor(c)
+end
+table.insert(_G.OsinV2Conn, LP.CharacterAdded:Connect(function(ch)
+    if not Flags.YokaiAura then return end
+    ch:WaitForChild("HumanoidRootPart", 10)
+    task.wait(0.3)
+    Yokai.engine.Load(YOKAI_TREE, ch)
+end))
+
+
+-- Avatar Studio (no UI — Osin subtab)
+local Avatar = {
+    alive = true,
+    revision = 0,
+    selectedUserId = nil,
+    overlay = nil,
+    simulationConnection = nil,
+    descendantConnection = nil,
+    hidden = {},
+    RENDER_KEY = "Osin_AvatarStudio_Render",
+    status = "Ready",
+    statusFail = false,
+    displayName = "Choose look",
+    handle = "@username",
+}
+pcall(function() RunService:UnbindFromRenderStep(Avatar.RENDER_KEY) end)
+
+local function AvatarSetStatus(msg, fail)
+    Avatar.status = msg or "Ready"
+    Avatar.statusFail = fail and true or false
+end
+
+local function AvatarClear()
+    pcall(function() RunService:UnbindFromRenderStep(Avatar.RENDER_KEY) end)
+    if Avatar.simulationConnection then
+        pcall(function() Avatar.simulationConnection:Disconnect() end)
+        Avatar.simulationConnection = nil
+    end
+    if Avatar.descendantConnection then
+        pcall(function() Avatar.descendantConnection:Disconnect() end)
+        Avatar.descendantConnection = nil
+    end
+    if Avatar.overlay then
+        pcall(function() Avatar.overlay:Destroy() end)
+        Avatar.overlay = nil
+    end
+    for object, properties in pairs(Avatar.hidden) do
+        if object and object.Parent then
+            for property, value in pairs(properties) do
+                pcall(function() object[property] = value end)
+            end
+        end
+    end
+    for k in pairs(Avatar.hidden) do Avatar.hidden[k] = nil end
+end
+
+local function AvatarHide(object)
+    if Avatar.hidden[object] then return end
+    if object:IsA("BasePart") then
+        Avatar.hidden[object] = { LocalTransparencyModifier = object.LocalTransparencyModifier }
+        object.LocalTransparencyModifier = 1
+    elseif object:IsA("Decal") or object:IsA("Texture") then
+        Avatar.hidden[object] = { Transparency = object.Transparency }
+        object.Transparency = 1
+    end
+end
+
+local function assetNumber(value)
+    return tostring(value):match("%d+")
+end
+
+local standardMotion = {
+    ["507766666"] = "idle", ["507766951"] = "idle", ["507777826"] = "walk",
+    ["507767714"] = "run", ["507765000"] = "jump", ["507767968"] = "fall",
+    ["507765644"] = "climb", ["507784897"] = "swim", ["507785072"] = "swimidle",
+    ["180435571"] = "idle", ["180435792"] = "idle", ["180426354"] = "walk",
+    ["125750702"] = "jump", ["180436148"] = "fall", ["180436334"] = "climb",
+}
+local motionNames = {
+    idle = true, walk = true, run = true, jump = true, fall = true,
+    climb = true, swim = true, swimidle = true,
+}
+
+local function buildAppearance(userId, token)
+    local character = LP.Character
+    if not character then error("no character") end
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    local root = character:FindFirstChild("HumanoidRootPart")
+    if not humanoid or not root or humanoid.Health <= 0 then error("character not ready") end
+    local sourceAnimator = humanoid:FindFirstChildOfClass("Animator")
+    if not sourceAnimator then error("no animator") end
+
+    local description = Players:GetHumanoidDescriptionFromUserIdAsync(userId)
+    local targetMotion = {
+        idle = description.IdleAnimation, walk = description.WalkAnimation,
+        run = description.RunAnimation, jump = description.JumpAnimation,
+        fall = description.FallAnimation, climb = description.ClimbAnimation,
+        swim = description.SwimAnimation,
+    }
+    if not Avatar.alive or Avatar.revision ~= token or LP.Character ~= character then
+        description:Destroy()
+        return false
+    end
+    local ok, model = pcall(function()
+        return Players:CreateHumanoidModelFromDescriptionAsync(description, humanoid.RigType)
+    end)
+    description:Destroy()
+    if not ok then error(model) end
+    if not Avatar.alive or Avatar.revision ~= token or LP.Character ~= character then
+        model:Destroy()
+        return false
+    end
+    local visualHumanoid = model:FindFirstChildOfClass("Humanoid")
+    local visualRoot = model:FindFirstChild("HumanoidRootPart")
+    if not visualHumanoid or not visualRoot then
+        model:Destroy()
+        error("model failed")
+    end
+    visualHumanoid.EvaluateStateMachine = false
+    visualHumanoid.AutoRotate = false
+    visualHumanoid.PlatformStand = true
+    visualHumanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+    local visualParts = {}
+    for _, object in ipairs(model:GetDescendants()) do
+        if object:IsA("BaseScript") then
+            object:Destroy()
+        elseif object:IsA("BasePart") then
+            object.CanCollide = false
+            object.CanTouch = false
+            object.CanQuery = false
+            object.Massless = true
+            object.Anchored = object == visualRoot
+            table.insert(visualParts, object)
+        end
+    end
+    visualRoot.Transparency = 1
+    model.Name = "Osin_AvatarPreview"
+    AvatarClear()
+    Avatar.overlay = model
+    model:PivotTo(root.CFrame)
+    model.Parent = workspace
+    local visualAnimator = visualHumanoid:FindFirstChildOfClass("Animator")
+    if not visualAnimator then
+        visualAnimator = Instance.new("Animator")
+        visualAnimator.Parent = visualHumanoid
+    end
+    for _, animationTrack in ipairs(visualAnimator:GetPlayingAnimationTracks()) do
+        animationTrack:Stop(0)
+    end
+    for _, object in ipairs(character:GetDescendants()) do
+        AvatarHide(object)
+    end
+    Avatar.descendantConnection = character.DescendantAdded:Connect(AvatarHide)
+    local motionById = {}
+    for id, motion in pairs(standardMotion) do motionById[id] = motion end
+    local function refreshMotionMap()
+        local animate = character:FindFirstChild("Animate")
+        if not animate then return end
+        for _, object in ipairs(animate:GetDescendants()) do
+            if object:IsA("Animation") then
+                local ancestor = object.Parent
+                while ancestor and ancestor ~= animate do
+                    local name = ancestor.Name:lower()
+                    if motionNames[name] then
+                        local id = assetNumber(object.AnimationId)
+                        if id then motionById[id] = name end
+                        break
+                    end
+                    ancestor = ancestor.Parent
+                end
+            end
+        end
+    end
+    refreshMotionMap()
+    local mirrors = {}
+    local unavailable = {}
+    local mapTimer = 0
+    local canReplaceMotion = humanoid.RigType == Enum.HumanoidRigType.R15
+    local function loadAnimation(id)
+        local animation = Instance.new("Animation")
+        animation.AnimationId = "rbxassetid://" .. id
+        local loaded, animationTrack = pcall(function()
+            return visualAnimator:LoadAnimation(animation)
+        end)
+        animation:Destroy()
+        if loaded then return animationTrack end
+        return nil
+    end
+    local function dispose(entry)
+        if entry and entry.track then
+            entry.track:Stop(0)
+            entry.track:Destroy()
+        end
+    end
+    local function createMirror(sourceTrack)
+        local animation = sourceTrack.Animation
+        if not animation then return nil end
+        local sourceId = assetNumber(animation.AnimationId)
+        if not sourceId then return nil end
+        local chosenId = sourceId
+        local motion = motionById[sourceId]
+        local replacement = motion and targetMotion[motion]
+        if canReplaceMotion and replacement and replacement > 0 then
+            local replacementId = tostring(replacement)
+            if not unavailable[replacementId] then chosenId = replacementId end
+        end
+        local animationTrack = loadAnimation(chosenId)
+        if not animationTrack and chosenId ~= sourceId then
+            unavailable[chosenId] = true
+            chosenId = sourceId
+            animationTrack = loadAnimation(sourceId)
+        end
+        if not animationTrack then return nil end
+        animationTrack.Priority = sourceTrack.Priority
+        animationTrack.Looped = sourceTrack.Looped
+        animationTrack:Play(0, math.max(sourceTrack.WeightCurrent, 0.001), sourceTrack.Speed)
+        return {
+            track = animationTrack, sourceId = sourceId, chosenId = chosenId,
+            createdAt = os.clock(), positionInitialized = false,
+        }
+    end
+    Avatar.simulationConnection = RunService.PreSimulation:Connect(function(dt)
+        if Avatar.overlay ~= model or not root.Parent then return end
+        for _, part in ipairs(visualParts) do
+            if part.Parent then part.CanCollide = false; part.CanTouch = false end
+        end
+        mapTimer = mapTimer + dt
+        if mapTimer >= 1 then mapTimer = 0; refreshMotionMap() end
+        local seen = {}
+        for _, sourceTrack in ipairs(sourceAnimator:GetPlayingAnimationTracks()) do
+            seen[sourceTrack] = true
+            local entry = mirrors[sourceTrack]
+            if not entry then
+                entry = createMirror(sourceTrack)
+                mirrors[sourceTrack] = entry
+            end
+            if entry then
+                local visualTrack = entry.track
+                if visualTrack.Length == 0 and os.clock() - entry.createdAt > 4 and entry.chosenId ~= entry.sourceId then
+                    unavailable[entry.chosenId] = true
+                    dispose(entry)
+                    entry = createMirror(sourceTrack)
+                    mirrors[sourceTrack] = entry
+                    visualTrack = entry and entry.track
+                end
+                if entry and visualTrack then
+                    visualTrack.Priority = sourceTrack.Priority
+                    visualTrack.Looped = sourceTrack.Looped
+                    local sourceLength = sourceTrack.Length
+                    local targetLength = visualTrack.Length
+                    local ratio = 1
+                    if entry.chosenId ~= entry.sourceId and sourceLength > 0 and targetLength > 0 then
+                        ratio = targetLength / sourceLength
+                    end
+                    local speed = sourceTrack.Speed * ratio
+                    local weight = math.clamp(sourceTrack.WeightCurrent, 0, 1)
+                    if not visualTrack.IsPlaying and sourceTrack.IsPlaying then
+                        visualTrack:Play(0, weight, speed)
+                        entry.positionInitialized = false
+                    end
+                    visualTrack:AdjustSpeed(speed)
+                    visualTrack:AdjustWeight(weight, 0)
+                    if targetLength > 0 then
+                        local desired = sourceTrack.TimePosition * ratio
+                        if visualTrack.Looped then
+                            desired = desired % targetLength
+                        else
+                            desired = math.clamp(desired, 0, math.max(0, targetLength - 0.001))
+                        end
+                        local difference = math.abs(visualTrack.TimePosition - desired)
+                        if visualTrack.Looped then
+                            difference = math.min(difference, math.abs(targetLength - difference))
+                        end
+                        if not entry.positionInitialized or difference > 0.1 then
+                            visualTrack.TimePosition = desired
+                            entry.positionInitialized = true
+                        end
+                    end
+                end
+            end
+        end
+        for sourceTrack, entry in pairs(mirrors) do
+            if not seen[sourceTrack] then
+                dispose(entry)
+                mirrors[sourceTrack] = nil
+            end
+        end
+    end)
+    RunService:BindToRenderStep(Avatar.RENDER_KEY, Enum.RenderPriority.Camera.Value + 1, function()
+        if Avatar.overlay ~= model or not root.Parent or not visualRoot.Parent then return end
+        visualRoot.CFrame = root.CFrame
+        for object in pairs(Avatar.hidden) do
+            if object.Parent then
+                if object:IsA("BasePart") then
+                    object.LocalTransparencyModifier = 1
+                elseif object:IsA("Decal") or object:IsA("Texture") then
+                    object.Transparency = 1
+                end
+            end
+        end
+        local camera = workspace.CurrentCamera
+        local head = character:FindFirstChild("Head")
+        local firstPerson = camera and head and head:IsA("BasePart")
+            and (camera.CFrame.Position - head.Position).Magnitude < 1
+        for _, part in ipairs(visualParts) do
+            if part.Parent then
+                part.LocalTransparencyModifier = firstPerson and 1 or 0
+            end
+        end
+    end)
+    return true
+end
+
+function Avatar.Apply(username)
+    username = tostring(username or ""):match("^%s*(.-)%s*$") or ""
+    username = username:gsub("^@", "")
+    if username == "" then
+        AvatarSetStatus("enter real username", true)
+        return
+    end
+    Avatar.revision = Avatar.revision + 1
+    local token = Avatar.revision
+    AvatarSetStatus("loading avatar...")
+    task.spawn(function()
+        local ok, err = pcall(function()
+            local userId = Players:GetUserIdFromNameAsync(username)
+            if not Avatar.alive or Avatar.revision ~= token then return end
+            local canonicalName = Players:GetNameFromUserIdAsync(userId)
+            if not Avatar.alive or Avatar.revision ~= token then return end
+            if not buildAppearance(userId, token) then return end
+            Avatar.selectedUserId = userId
+            Avatar.displayName = canonicalName
+            Avatar.handle = "@" .. canonicalName
+            local humanoid = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+            if humanoid and humanoid.RigType == Enum.HumanoidRigType.R6 then
+                AvatarSetStatus("applied · R6 motion kept")
+            else
+                AvatarSetStatus("applied · emote in-game")
+            end
+        end)
+        if Avatar.alive and Avatar.revision == token and not ok then
+            warn("[Osin Avatar] ", err)
+            AvatarSetStatus("apply failed", true)
+        end
+    end)
+end
+
+function Avatar.Reset()
+    Avatar.revision = Avatar.revision + 1
+    Avatar.selectedUserId = nil
+    AvatarClear()
+    Avatar.displayName = "Choose look"
+    Avatar.handle = "@username"
+    AvatarSetStatus("restored original")
+end
+
+function Avatar.Stop()
+    Avatar.alive = false
+    Avatar.revision = Avatar.revision + 1
+    Avatar.selectedUserId = nil
+    AvatarClear()
+end
+
+track(LP.CharacterRemoving:Connect(function()
+    Avatar.revision = Avatar.revision + 1
+    AvatarClear()
+end))
+track(LP.CharacterAdded:Connect(function(character)
+    local savedUserId = Avatar.selectedUserId
+    if not savedUserId then return end
+    Avatar.revision = Avatar.revision + 1
+    local token = Avatar.revision
+    task.spawn(function()
+        local humanoid = character:WaitForChild("Humanoid", 10)
+        local root = character:WaitForChild("HumanoidRootPart", 10)
+        if not humanoid or not root then return end
+        humanoid:WaitForChild("Animator", 10)
+        if not Avatar.alive or Avatar.revision ~= token then return end
+        AvatarSetStatus("reapplying after respawn...")
+        local ok, result = pcall(buildAppearance, savedUserId, token)
+        if Avatar.alive and Avatar.revision == token then
+            if ok and result then
+                AvatarSetStatus("reapplied")
+            elseif not ok then
+                warn("[Osin Avatar] ", result)
+                AvatarSetStatus("reapply failed", true)
+            end
+        end
+    end)
+end))
+
+-- ===================== TABS =====================
+local tabVisuals  = createTab("visuals", 1)
+local tabWorld    = createTab("world", 2)
+local tabSettings = createTab("settings", 3)
+local tabPlayers  = createTab("players", 4)
+local tabLua      = createTab("lua", 5)
+tabVisuals:Select()
+
+-- visuals
+do
+    local aura = tabVisuals:SubTab("aura")
+    local left = aura:Section("aura pack", 0.48)
+    local right = aura:Section("aura pack", 0.48)
+    local packColors = Pack.colors
+    for i, e in ipairs(Pack.list) do
+        local name, id = e[1], e[2]
+        packColors[id] = Color3.new(1, 1, 1)
+        local target = (i <= math.ceil(#Pack.list / 2)) and left or right
+        target:Toggle({ Name = name, Flag = "Pack_"..id, Default = false, Callback = function(v)
+            if v then Pack.Load(id, packColors[id]) else Pack.Clear(id) end
+        end })
+        target:ColorPicker({ Name = name.." color", Default = Color3.new(1,1,1), Callback = function(c)
+            packColors[id] = c
+            if Flags["Pack_"..id] then
+                Pack.SetColor(id, c)
+            end
+        end })
+    end
+    -- yokai at bottom of list space
+
+    local fx = tabVisuals:SubTab("effects")
+    local f = fx:Section("character fx", 0.95)
+    f:Toggle({ Name = "body trail", Flag = "Trail", Callback = function(v) if v then VFX.StartTrail() else VFX.StopTrail() end end })
+    f:ColorPicker({ Name = "trail color", Default = Color3.new(1,1,1), Callback = function(c)
+        VFX.colors.trail = c
+        if VFX.trail then VFX.trail.Color = ColorSequence.new(c) end
+    end })
+    f:Toggle({ Name = "butterflies", Flag = "BF", Callback = function(v) if v then VFX.StartBF() else VFX.StopBF() end end })
+    f:ColorPicker({ Name = "butterfly color", Default = Color3.fromRGB(255,255,255), Callback = function(c)
+        VFX.colors.bf = c
+    end })
+    f:Slider({ Name = "butterfly count", Min = 1, Max = 20, Default = 8, Step = 1, Callback = function(v)
+        VFX.bfCount = v
+        VFX.RebuildBF()
+    end })
+    f:Slider({ Name = "butterfly distance", Min = 2, Max = 15, Default = 5, Step = 0.5, Callback = function(v)
+        VFX.bfDist = v
+    end })
+    f:Toggle({ Name = "lightning", Flag = "LT", Callback = function(v) if v then VFX.StartLightning() else VFX.StopLightning() end end })
+    f:Slider({ Name = "lightning speed", Min = 0.6, Max = 8, Default = 3.5, Step = 0.1, Callback = function(v)
+        VFX.ltSpeed = v
+    end })
+
+    local xh = tabVisuals:SubTab("crosshair")
+    local x = xh:Section("crosshair", 0.95)
+    x:Toggle({ Name = "enable", Flag = "XH", Callback = function(v) if v then XH.Start() else XH.Stop() end end })
+    x:ColorPicker({ Name = "color", Default = Color3.new(1,1,1), Callback = function(c) XH.color = c end })
+    x:Slider({ Name = "cross size", Min = 0.5, Max = 3, Default = 1, Step = 0.1, Callback = function(v) XH.size = v end })
+    x:Slider({ Name = "outline", Min = 0, Max = 4, Default = 1, Step = 0.1, Callback = function(v) XH.outline = v end })
+    x:Slider({ Name = "name size", Min = 10, Max = 28, Default = 16, Step = 1, Callback = function(v) XH.textSize = v end })
+    x:Button({ Name = "style heartbeat", Callback = function() XH.style = "heartbeat" end })
+    x:Button({ Name = "style solid", Callback = function() XH.style = "solid" end })
+    x:Button({ Name = "style rainbow", Callback = function() XH.style = "rainbow" end })
+    do
+        local box = new("TextBox", {
+            Size = UDim2.new(1, 0, 0, 20),
+            BackgroundColor3 = Theme.HOVER,
+            BorderSizePixel = 0,
+            Text = XH.name,
+            PlaceholderText = "crosshair name",
+            Font = Enum.Font.Code,
+            TextSize = 12,
+            TextColor3 = Theme.TEXT,
+            ClearTextOnFocus = false,
+        }, xh.holder)
+        stroke(box)
+        box.FocusLost:Connect(function()
+            XH.name = box.Text ~= "" and box.Text or "Osin"
+        end)
+    end
+
+    local av = tabVisuals:SubTab("avatar")
+    local as = av:Section("avatar changer", 0.95)
+    as:Label({ Text = "local preview only you see" })
+    local userBox = new("TextBox", {
+        Size = UDim2.new(1, 0, 0, 22),
+        BackgroundColor3 = Theme.HOVER,
+        BorderSizePixel = 0,
+        Text = "",
+        PlaceholderText = "@username",
+        Font = Enum.Font.Code,
+        TextSize = 12,
+        TextColor3 = Theme.TEXT,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        ClearTextOnFocus = false,
+    }, av.holder)
+    stroke(userBox)
+    local statusAv = new("TextLabel", {
+        Size = UDim2.new(1, 0, 0, 16),
+        BackgroundTransparency = 1,
+        Text = "Ready",
+        Font = Enum.Font.Code,
+        TextSize = 11,
+        TextColor3 = Theme.MUTED,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, av.holder)
+    local nameAv = new("TextLabel", {
+        Size = UDim2.new(1, 0, 0, 16),
+        BackgroundTransparency = 1,
+        Text = "Choose look",
+        Font = Enum.Font.Code,
+        TextSize = 12,
+        TextColor3 = Theme.TEXT,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, av.holder)
+    track(RunService.Heartbeat:Connect(function()
+        if statusAv and statusAv.Parent then
+            statusAv.Text = Avatar.status or "Ready"
+            statusAv.TextColor3 = Avatar.statusFail and Color3.fromRGB(255, 120, 120) or Theme.MUTED
+        end
+        if nameAv and nameAv.Parent then
+            nameAv.Text = (Avatar.displayName or "") .. "  " .. (Avatar.handle or "")
+        end
+    end))
+    as:Button({ Name = "apply avatar", Callback = function()
+        Avatar.Apply(userBox.Text)
+    end })
+    as:Button({ Name = "reset", Callback = function()
+        Avatar.Reset()
+    end })
+end
+
+-- world
+do
+    local sky = tabWorld:SubTab("sky")
+    local s = sky:Section("oni world v1", 0.48)
+    s:Toggle({ Name = "oni world v1", Flag = "Oni", Callback = function(v) if v then VFX.StartOni() else VFX.StopOni() end end })
+    s:Toggle({ Name = "oni world v2", Flag = "Oni2", Callback = function(v) if v then VFX.StartOni2() else VFX.StopOni2() end end })
+    local s2 = sky:Section("time", 0.48)
+    s2:Button({ Name = "day", Callback = function() pcall(function() Lighting.ClockTime = 14 end) end })
+    s2:Button({ Name = "night", Callback = function() pcall(function() Lighting.ClockTime = 0 end) end })
+
+    local weather = tabWorld:SubTab("weather")
+    local w = weather:Section("weather", 0.48)
+    w:Toggle({ Name = "snow", Flag = "Snow", Callback = function(v) if v then VFX.StartSnow() else VFX.StopSnow() end end })
+    w:ColorPicker({ Name = "snow color", Default = Color3.fromRGB(255,255,255), Callback = function(c)
+        VFX.colors.snow = Color3.new(math.max(c.R, 0.85), math.max(c.G, 0.85), math.max(c.B, 0.85))
+        -- keep bright; user can still tint
+        VFX.colors.snow = c
+        VFX.ApplySnowSettings()
+    end })
+    w:Slider({ Name = "snow amount", Min = 50, Max = 1200, Default = 700, Step = 10, Callback = function(v)
+        VFX.snowRate = v
+        VFX.ApplySnowSettings()
+    end })
+    w:Slider({ Name = "snow speed", Min = 2, Max = 25, Default = 10, Step = 0.5, Callback = function(v)
+        VFX.snowSpeed = v
+        VFX.ApplySnowSettings()
+    end })
+
+    local cam = tabWorld:SubTab("camera")
+    local c = cam:Section("fov", 0.48)
+    c:Toggle({ Name = "enable fov", Flag = "FOV", Callback = function(v)
+        if v then VFX.SetFOV(Flags.FOVValue or 70) else VFX.ClearFOV() end
+    end })
+    c:Slider({ Name = "fov", Min = 1, Max = 120, Default = 70, Step = 1, Flag = "FOVValue", Callback = function(v)
+        if Flags.FOV then VFX.SetFOV(v) end
+    end })
+    local look = cam:Section("look", 0.48)
+    look:Slider({ Name = "saturation", Min = -1, Max = 2, Default = 0, Step = 0.05, Callback = function(v)
+        WorldFX.SetSaturation(v)
+    end })
+    look:Slider({ Name = "reflection", Min = 0, Max = 1, Default = 0, Step = 0.05, Callback = function(v)
+        WorldFX.Backup()
+        WorldFX.SetReflection(v)
+    end })
+    local res = cam:Section("resolution", 0.48)
+    res:Toggle({ Name = "resolution", Flag = "Res", Callback = function(v)
+        if v then Res.Start() else Res.Stop() end
+    end })
+    res:Slider({ Name = "stretch", Min = 0.1, Max = 1, Default = 1, Step = 0.01, Callback = function(v)
+        Res.Set(v)
+    end })
+    res:Label({ Text = "<1 tall/skinny  >1 wide" })
+
+    local fb = cam:Section("fullbright", 0.48)
+    fb:Toggle({ Name = "fullbright", Flag = "FB", Callback = function(v) if v then FB.Start() else FB.Stop() end end })
+    fb:Slider({ Name = "brightness", Min = 0.5, Max = 5, Default = 2, Step = 0.1, Callback = function(v)
+        FB.brightness = v
+        if Flags.FB then FB.Apply() end
+    end })
+end
+
+-- settings
+do
+    local menu = tabSettings:SubTab("menu")
+    local s = menu:Section("interface", 0.48)
+    local menuKey = Enum.KeyCode.RightControl
+    s:Keybind({ Name = "menu key", Default = menuKey, Callback = function(k) menuKey = k end })
+    track(UserInputService.InputBegan:Connect(function(input, gpe)
+        if gpe then return end
+        if input.KeyCode == menuKey then
+            Main.Visible = not Main.Visible
+        end
+    end))
+    local ui = menu:Section("ui colors", 0.48)
+    ui:ColorPicker({ Name = "background", Default = Theme.BG, Callback = function(c)
+        Theme.BG = c
+        ApplyUIColors()
+    end })
+    ui:ColorPicker({ Name = "panel", Default = Theme.PANEL, Callback = function(c)
+        Theme.PANEL = c
+        ApplyUIColors()
+    end })
+    ui:ColorPicker({ Name = "sidebar", Default = Theme.SIDE, Callback = function(c)
+        Theme.SIDE = c
+        ApplyUIColors()
+    end })
+    ui:ColorPicker({ Name = "section", Default = Theme.SECTION, Callback = function(c)
+        Theme.SECTION = c
+        ApplyUIColors()
+    end })
+    ui:ColorPicker({ Name = "text", Default = Theme.TEXT, Callback = function(c)
+        Theme.TEXT = c
+        Theme.MUTED = Color3.new(c.R * 0.55, c.G * 0.55, c.B * 0.55)
+        ApplyUIColors()
+    end })
+    ui:ColorPicker({ Name = "accent", Default = Theme.ACCENT, Callback = function(c)
+        Theme.ACCENT = c
+        ApplyUIColors()
+    end })
+    local wmsec = menu:Section("watermark", 0.48)
+    wmsec:ColorPicker({ Name = "wm text", Flag = "WM_Text", Default = Color3.fromRGB(210,210,215), Callback = function(c)
+        if WM then WM.textColor = c; WM.Apply() end
+    end })
+    wmsec:ColorPicker({ Name = "wm background", Flag = "WM_BG", Default = Color3.fromRGB(12,12,14), Callback = function(c)
+        if WM then WM.bgColor = c; WM.Apply() end
+    end })
+    wmsec:ColorPicker({ Name = "wm rainbow 1", Flag = "WM_R1", Default = Color3.fromRGB(120,200,255), Callback = function(c)
+        if WM then WM.rainbow[1] = c; WM.Apply() end
+    end })
+    wmsec:ColorPicker({ Name = "wm rainbow 2", Flag = "WM_R2", Default = Color3.fromRGB(180,120,255), Callback = function(c)
+        if WM then WM.rainbow[2] = c; WM.Apply() end
+    end })
+    wmsec:ColorPicker({ Name = "wm rainbow 3", Flag = "WM_R3", Default = Color3.fromRGB(255,160,100), Callback = function(c)
+        if WM then WM.rainbow[3] = c; WM.Apply() end
+    end })
+    wmsec:ColorPicker({ Name = "wm rainbow 4", Flag = "WM_R4", Default = Color3.fromRGB(120,255,180), Callback = function(c)
+        if WM then WM.rainbow[4] = c; WM.Apply() end
+    end })
+    local s2 = menu:Section("session", 0.48)
+    local unloadArmed = false
+    local unloadBtn
+    -- custom unload button with confirm
+    do
+        local body = s2 -- Section returns api; need raw body - use Button then recolor via callback text
+    end
+    s2:Button({ Name = "unload", Callback = function()
+        if not unloadArmed then
+            unloadArmed = true
+            -- find unload button text
+            for _, d in ipairs(ScreenGui:GetDescendants()) do
+                if d:IsA("TextButton") and d.Text == "unload" then
+                    d.Text = "really unload?"
+                    d.TextColor3 = Color3.fromRGB(255, 70, 70)
+                    unloadBtn = d
+                    break
+                end
+            end
+            task.delay(3, function()
+                if unloadArmed and unloadBtn and unloadBtn.Parent then
+                    unloadArmed = false
+                    unloadBtn.Text = "unload"
+                    unloadBtn.TextColor3 = Theme.TEXT
+                end
+            end)
+            return
+        end
+        unloadArmed = false
+        -- force every feature off
+        pcall(function() VFX.StopTrail() end)
+        pcall(function() VFX.StopBF() end)
+        pcall(function() VFX.StopLightning() end)
+        pcall(function() VFX.StopSnow() end)
+        pcall(function() VFX.StopOni() end)
+        pcall(function() VFX.StopOni2() end)
+        pcall(function() VFX.ClearFOV() end)
+        pcall(function() Res.Stop() end)
+        pcall(function() WorldFX.Stop() end)
+        pcall(function() FB.Stop() end)
+        pcall(function() XH.Stop() end)
+        pcall(function() Pack.Clear(nil) end)
+        pcall(function() if Yokai and Yokai.Stop then Yokai.Stop() end end)
+        pcall(function() if Avatar and Avatar.Stop then Avatar.Stop() end end)
+        pcall(function()
+            for k in pairs(Flags) do Flags[k] = false end
+        end)
+        -- destroy watermark + mobile FAB + main gui
+        pcall(function()
+            if WM and WM.bar and WM.bar.Parent then
+                local g = WM.bar:FindFirstAncestorOfClass("ScreenGui")
+                if g then g:Destroy() end
+            end
+        end)
+        pcall(function()
+            for _, name in ipairs({"OsinSenseWatermark", "OsinWatermark", "OnisenseWatermark", "OsinSenseMobileFAB", "OsinSenseV2", "OsinSenseMobile", "OsinV2"}) do
+                local g = host and host:FindFirstChild(name)
+                if g then g:Destroy() end
+                pcall(function()
+                    local cg = game:GetService("CoreGui"):FindFirstChild(name)
+                    if cg then cg:Destroy() end
+                end)
+                pcall(function()
+                    local pg = LP and LP:FindFirstChild("PlayerGui")
+                    if pg then
+                        local x = pg:FindFirstChild(name)
+                        if x then x:Destroy() end
+                    end
+                end)
+            end
+        end)
+        pcall(function()
+            if ScreenGui then ScreenGui:Destroy() end
+        end)
+        pcall(function()
+            if Main then Main:Destroy() end
+        end)
+        if VFX.folder then pcall(function() VFX.folder:Destroy() end) VFX.folder = nil end
+        -- kill leftover vfx in workspace
+        pcall(function()
+            local f = workspace:FindFirstChild("OsinV2_VFX")
+            if f then f:Destroy() end
+        end)
+        pcall(function()
+            for _, n in ipairs({"OsinColorCorrection", "OsinOni2CC"}) do
+                local fx = Lighting:FindFirstChild(n)
+                if fx then fx:Destroy() end
+            end
+        end)
+        for _, c in pairs(_G.OsinV2Conn or {}) do
+            pcall(function() if typeof(c) == "RBXScriptConnection" then c:Disconnect() end end)
+        end
+        pcall(function() ScreenGui:Destroy() end)
+        pcall(function()
+            local pg = host
+            if pg then
+                local w = pg:FindFirstChild("OsinWatermark")
+                if w then w:Destroy() end
+            end
+            if LP and LP:FindFirstChild("PlayerGui") then
+                local w = LP.PlayerGui:FindFirstChild("OsinWatermark")
+                if w then w:Destroy() end
+            end
+        end)
+        _G.OsinV2Loaded = nil
+        _G.OsinV2Gui = nil
+        print("[OsinSense v2] unloaded")
+    end })
+end
+
+
+    local cfg = tabSettings:SubTab("config")
+    local cs = cfg:Section("configs", 0.95)
+
+    local nameBox = new("TextBox", {
+        Size = UDim2.new(1, 0, 0, 22),
+        BackgroundColor3 = Theme.HOVER,
+        BorderSizePixel = 0,
+        Text = "default",
+        PlaceholderText = "config name",
+        Font = Enum.Font.Code,
+        TextSize = 12,
+        TextColor3 = Theme.TEXT,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        ClearTextOnFocus = false,
+    }, cfg.holder)
+    stroke(nameBox)
+
+    local selectedName = "default"
+    local statusLbl = new("TextLabel", {
+        Size = UDim2.new(1, 0, 0, 16),
+        BackgroundTransparency = 1,
+        Text = "select a config, then press load",
+        Font = Enum.Font.Code,
+        TextSize = 11,
+        TextColor3 = Theme.MUTED,
+        TextXAlignment = Enum.TextXAlignment.Left,
+    }, cfg.holder)
+    local function setStatus(msg, ok)
+        statusLbl.Text = tostring(msg or "")
+        statusLbl.TextColor3 = ok and Color3.fromRGB(90, 220, 130) or Color3.fromRGB(235, 90, 90)
+    end
+
+    local listFrame = new("Frame", {
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+    }, cfg.holder)
+    new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2) }, listFrame)
+
+    local function refreshConfigList()
+        for _, ch in ipairs(listFrame:GetChildren()) do
+            if ch:IsA("TextButton") or ch:IsA("TextLabel") then ch:Destroy() end
+        end
+        pcall(function() Config.RefreshFromDisk() end)
+        local names = {}
+        for n in pairs(Config.store or {}) do table.insert(names, n) end
+        table.sort(names)
+        if #names == 0 then
+            new("TextLabel", {
+                Size = UDim2.new(1, 0, 0, 16),
+                BackgroundTransparency = 1,
+                Text = "(no configs yet — save one)",
+                Font = Enum.Font.Code,
+                TextSize = 11,
+                TextColor3 = Theme.MUTED,
+                TextXAlignment = Enum.TextXAlignment.Left,
+            }, listFrame)
+            return
+        end
+        for _, n in ipairs(names) do
+            local mark = ""
+            if n == selectedName then mark = mark .. " [sel]" end
+            if Config.current == n then mark = mark .. " *" end
+            if Config.autoload == n then mark = mark .. " [auto]" end
+            local b = new("TextButton", {
+                Size = UDim2.new(1, 0, 0, 18),
+                BackgroundColor3 = (n == selectedName) and Theme.SECTION or Theme.HOVER,
+                BorderSizePixel = 0,
+                Text = n .. mark,
+                Font = Enum.Font.Code,
+                TextSize = 12,
+                TextColor3 = Theme.TEXT,
+                AutoButtonColor = false,
+            }, listFrame)
+            stroke(b)
+            b.MouseButton1Click:Connect(function()
+                selectedName = n
+                nameBox.Text = n
+                setStatus("selected " .. n .. " — press load", true)
+                refreshConfigList()
+            end)
+        end
+    end
+
+    cs:Button({ Name = "save", Callback = function()
+        local n = nameBox.Text
+        if not n or n == "" then setStatus("name empty", false) return end
+        selectedName = n
+        local ok, err = Config.Save(n)
+        setStatus(ok and ("saved " .. n) or ("save fail: " .. tostring(err)), ok)
+        refreshConfigList()
+    end })
+    cs:Button({ Name = "load", Callback = function()
+        local n = nameBox.Text
+        if not n or n == "" then setStatus("name empty", false) return end
+        local ok, err = Config.Load(n)
+        if ok then selectedName = n; Config.current = n end
+        setStatus(ok and ("loaded " .. n) or ("load fail: " .. tostring(err)), ok)
+        refreshConfigList()
+    end })
+    cs:Button({ Name = "delete", Callback = function()
+        local n = nameBox.Text
+        if not n or n == "" then setStatus("name empty", false) return end
+        local ok = Config.Delete(n)
+        setStatus(ok and ("deleted " .. n) or "delete fail", ok)
+        if selectedName == n then selectedName = "default"; nameBox.Text = "default" end
+        refreshConfigList()
+    end })
+    cs:Button({ Name = "set autoload", Callback = function()
+        local n = nameBox.Text
+        if not n or n == "" then setStatus("name empty", false) return end
+        local ok = Config.SetAutoload(n)
+        setStatus(ok and ("autoload = " .. n) or "autoload fail", ok)
+        refreshConfigList()
+    end })
+    cs:Button({ Name = "clear autoload", Callback = function()
+        local ok = Config.SetAutoload("")
+        setStatus(ok and "autoload cleared" or "fail", ok)
+        refreshConfigList()
+    end })
+    cs:Button({ Name = "refresh list", Callback = refreshConfigList })
+
+    local ae = cfg:Section("autoexec", 0.95)
+    local aeBox = new("TextBox", {
+        Size = UDim2.new(1, 0, 0, 72),
+        BackgroundColor3 = Theme.HOVER,
+        BorderSizePixel = 0,
+        Text = "",
+        PlaceholderText = "-- lua run on every inject",
+        Font = Enum.Font.Code,
+        TextSize = 11,
+        TextColor3 = Theme.TEXT,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextYAlignment = Enum.TextYAlignment.Top,
+        TextWrapped = true,
+        MultiLine = true,
+        ClearTextOnFocus = false,
+    }, cfg.holder)
+    stroke(aeBox)
+    pcall(function()
+        if Config.GetAutoexec then aeBox.Text = Config.GetAutoexec() or "" end
+    end)
+    ae:Button({ Name = "save autoexec", Callback = function()
+        local ok = Config.SetAutoexec(aeBox.Text or "")
+        setStatus(ok and "autoexec saved" or "autoexec save fail", ok)
+    end })
+    ae:Button({ Name = "run autoexec now", Callback = function()
+        local ok, err = Config.RunAutoexec()
+        setStatus(ok and "autoexec ran" or ("err: " .. tostring(err)), ok)
+    end })
+
+    refreshConfigList()
+    pcall(function() Config.TryAutoload() end)
+    pcall(function() Config.RunAutoexec() end)
+
+
+-- players
+do
+    local list = tabPlayers:SubTab("list")
+    local s = list:Section("players", 0.95)
+    s:Label({ Text = "live player list" })
+    local listHolder = new("Frame", {
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+    }, list.holder)
+    new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 1) }, listHolder)
+
+    local function rebuildPlayerList()
+        for _, ch in ipairs(listHolder:GetChildren()) do
+            if ch:IsA("TextLabel") or ch:IsA("Frame") or ch:IsA("TextButton") then ch:Destroy() end
+        end
+        local players = Players:GetPlayers()
+        table.sort(players, function(a, b)
+            return string.lower(a.DisplayName) < string.lower(b.DisplayName)
+        end)
+        for _, pl in ipairs(players) do
+            new("TextLabel", {
+                Size = UDim2.new(1, 0, 0, 16),
+                BackgroundTransparency = 1,
+                Text = pl.DisplayName .. "  @" .. pl.Name,
+                Font = Enum.Font.Code,
+                TextSize = 12,
+                TextColor3 = Theme.TEXT,
+                TextXAlignment = Enum.TextXAlignment.Left,
+            }, listHolder)
+        end
+    end
+    s:Button({ Name = "refresh", Callback = rebuildPlayerList })
+    rebuildPlayerList()
+    track(Players.PlayerAdded:Connect(function() task.defer(rebuildPlayerList) end))
+    track(Players.PlayerRemoving:Connect(function() task.defer(rebuildPlayerList) end))
+end
+
+-- lua
+do
+    local exec = tabLua:SubTab("executor")
+    local s = exec:Section("executor", 0.95)
+    local tb = new("TextBox", {
+        Size = UDim2.new(1, 0, 0, 160),
+        BackgroundColor3 = Color3.fromRGB(22,22,22),
+        BorderSizePixel = 0,
+        Text = "",
+        PlaceholderText = "-- code",
+        Font = Enum.Font.Code,
+        TextSize = 12,
+        TextColor3 = Theme.TEXT,
+        MultiLine = true,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextYAlignment = Enum.TextYAlignment.Top,
+        ClearTextOnFocus = false,
+        TextWrapped = true,
+    }, exec.holder)
+    stroke(tb)
+    s:Button({ Name = "run", Callback = function()
+        local fn, err = loadstring(tb.Text)
+        if fn then task.spawn(fn) else warn("[OsinSense]", err) end
+    end })
+    s:Button({ Name = "clear", Callback = function() tb.Text = "" end })
+end
+
+CloseBtn.MouseButton1Click:Connect(function()
+    Main.Visible = false
+end)
+
+
+
+-- Watermark bar (fully fixed)
+do
+    local wmGui = new("ScreenGui", {
+        Name = "OsinSenseWatermark",
+        ResetOnSpawn = false,
+        IgnoreGuiInset = true,
+        DisplayOrder = 1000000,
+        ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+    }, host)
+
+    local BAR_W, BAR_H = 560, 20
+    local bar = Instance.new("Frame")
+    bar.Name = "Bar"
+    bar.Size = UDim2.fromOffset(BAR_W, BAR_H)
+    bar.Position = UDim2.new(0.5, -BAR_W * 0.5, 1, -72)
+    bar.BackgroundColor3 = WM.bgColor
+    bar.BackgroundTransparency = 0.12
+    bar.BorderSizePixel = 0
+    bar.Active = false
+    bar.Parent = wmGui
+    WM.bar = bar
+    WM.bgTransparency = 0.12
+    stroke(bar, Color3.fromRGB(40, 40, 45))
+
+    local topLine = Instance.new("Frame")
+    topLine.Name = "Rainbow"
+    topLine.Size = UDim2.new(1, 0, 0, 1)
+    topLine.BackgroundColor3 = Color3.new(1, 1, 1)
+    topLine.BorderSizePixel = 0
+    topLine.ZIndex = 2
+    topLine.Parent = bar
+    WM.topLine = topLine
+
+    local grad = Instance.new("UIGradient")
+    grad.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, WM.rainbow[1]),
+        ColorSequenceKeypoint.new(0.25, WM.rainbow[2]),
+        ColorSequenceKeypoint.new(0.5, WM.rainbow[3]),
+        ColorSequenceKeypoint.new(0.75, WM.rainbow[4]),
+        ColorSequenceKeypoint.new(1, WM.rainbow[5] or WM.rainbow[1]),
+    })
+    grad.Parent = topLine
+    WM.grad = grad
+
+    local label = Instance.new("TextLabel")
+    label.Name = "Text"
+    label.Size = UDim2.fromScale(1, 1)
+    label.BackgroundTransparency = 1
+    label.Font = Enum.Font.Code
+    label.TextSize = 12
+    label.TextColor3 = WM.textColor
+    label.TextXAlignment = Enum.TextXAlignment.Center
+    label.TextYAlignment = Enum.TextYAlignment.Center
+    label.Text = "OsinSense | V2 | 0fps | 0ms | 00:00:00 | discord.gg/FR6jTfwdQ | player"
+    label.ZIndex = 3
+    label.Parent = bar
+    WM.label = label
+
+    function WM.Apply()
+        if not WM.rainbow[5] then WM.rainbow[5] = WM.rainbow[1] end
+        if WM.bar then
+            WM.bar.BackgroundColor3 = WM.bgColor
+            WM.bar.BackgroundTransparency = WM.bgTransparency or 0.12
+        end
+        if WM.label then WM.label.TextColor3 = WM.textColor end
+        if WM.grad then
+            pcall(function()
+                WM.grad.Color = ColorSequence.new({
+                    ColorSequenceKeypoint.new(0.00, WM.rainbow[1] or Color3.new(1,1,1)),
+                    ColorSequenceKeypoint.new(0.25, WM.rainbow[2] or Color3.new(1,1,1)),
+                    ColorSequenceKeypoint.new(0.50, WM.rainbow[3] or Color3.new(1,1,1)),
+                    ColorSequenceKeypoint.new(0.75, WM.rainbow[4] or Color3.new(1,1,1)),
+                    ColorSequenceKeypoint.new(1.00, WM.rainbow[1] or Color3.new(1,1,1)),
+                })
+            end)
+        end
+    end
+
+    local Stats = game:GetService("Stats")
+    local function fmtTime()
+        local t = os.date("*t")
+        return string.format("%02d:%02d:%02d", t.hour, t.min, t.sec)
+    end
+    local fps, frames, last = 0, 0, os.clock()
+    track(RunService.RenderStepped:Connect(function()
+        frames = frames + 1
+        local now = os.clock()
+        if now - last >= 0.5 then
+            fps = math.floor(frames / (now - last) + 0.5)
+            frames = 0
+            last = now
+        end
+        local ping = 0
+        pcall(function()
+            local item = Stats.Network.ServerStatsItem["Data Ping"]
+            if item then ping = math.floor(item:GetValue()) end
+        end)
+        if not WM.label then return end
+        -- text only — NEVER touch Size/Position (stops jitter)
+        WM.label.Text = string.format(
+            "OsinSense | V2 | %dfps | %dms | %s | discord.gg/FR6jTfwdQ | %s",
+            fps, ping, fmtTime(), (LP and LP.Name) or "player"
+        )
+    end))
+end
+
+
+-- Mobile open / close FAB
+do
+    if IS_MOBILE then
+        local fabGui = new("ScreenGui", {
+            Name = "OsinSenseMobileFAB",
+            ResetOnSpawn = false,
+            IgnoreGuiInset = true,
+            DisplayOrder = 999999,
+            ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+        }, host)
+        local fab = new("TextButton", {
+            Name = "Open",
+            Size = UDim2.fromOffset(52, 52),
+            Position = UDim2.fromOffset(14, 72),
+            BackgroundColor3 = Color3.fromRGB(24, 24, 24),
+            BorderSizePixel = 0,
+            Text = "OS",
+            Font = Enum.Font.GothamBold,
+            TextSize = 15,
+            TextColor3 = Color3.fromRGB(240, 240, 240),
+            AutoButtonColor = false,
+            ZIndex = 100,
+            Active = true,
+        }, fabGui)
+        stroke(fab, Color3.fromRGB(60, 60, 60))
+        local corner = Instance.new("UICorner")
+        corner.CornerRadius = UDim.new(1, 0)
+        corner.Parent = fab
+
+        local open = true
+        if Main then
+            Main.Position = UDim2.new(0.5, -WIN_W * 0.5, 0.5, -WIN_H * 0.5)
+            Main.Size = UDim2.fromOffset(WIN_W, WIN_H)
+            Main.Visible = true
+        end
+
+        local dragging, moved, ox, oy = false, false, 0, 0
+        fab.InputBegan:Connect(function(input)
+            if input.UserInputType ~= Enum.UserInputType.Touch and input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+            dragging = true
+            moved = false
+            local ap = fab.AbsolutePosition
+            ox = input.Position.X - ap.X
+            oy = input.Position.Y - ap.Y
+        end)
+        track(UserInputService.InputChanged:Connect(function(input)
+            if not dragging then return end
+            if input.UserInputType ~= Enum.UserInputType.Touch and input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
+            local vs = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(400, 800)
+            local nx = math.clamp(input.Position.X - ox, 0, math.max(0, vs.X - 52))
+            local ny = math.clamp(input.Position.Y - oy, 0, math.max(0, vs.Y - 52))
+            if math.abs(nx - fab.Position.X.Offset) > 6 or math.abs(ny - fab.Position.Y.Offset) > 6 then
+                moved = true
+            end
+            fab.Position = UDim2.fromOffset(nx, ny)
+        end))
+        track(UserInputService.InputEnded:Connect(function(input)
+            if input.UserInputType ~= Enum.UserInputType.Touch and input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+            if dragging and not moved then
+                open = not open
+                if Main then Main.Visible = open end
+                fab.BackgroundColor3 = open and Color3.fromRGB(24, 24, 24) or Color3.fromRGB(40, 40, 48)
+            end
+            dragging = false
+        end))
+        print("[OsinSense] mobile UI ready")
+    end
+end
+
+print("[OsinSense v2] READY")
